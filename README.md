@@ -25,21 +25,41 @@ foreman.cmd                   # double-click: opens maximized in Command Prompt
 ./foreman.exe -dir ../upskale-backend
 ```
 
-Flags: `-dir`, `-fresh` (ignore saved tabs), `-no-plan` (don't add the plan system prompt), and
-`-claude <path>` (use a specific CLI binary). It needs the `claude` CLI on PATH and signed in.
+Flags: `-dir` (or just `foreman <folder>`), `-fresh` (ignore saved tabs), `-no-plan` (don't add
+the plan system prompt), and `-claude <path>` (use a specific CLI binary). It needs the `claude`
+CLI on PATH and signed in.
+
+### From any folder
+
+The first time foreman runs it puts itself on your PATH: it copies itself to
+`%LOCALAPPDATA%\Programsoremanoreman.exe` and adds that folder to the user `Path` (no admin
+needed). After that, open a new terminal anywhere and type `foreman` (or `foreman <folder>`); the
+first tab opens in that folder. Running a newer build or download refreshes the copy on PATH.
+
+- `foreman -install` does it now, or updates the copy (close other foreman windows first).
+- `foreman -uninstall` takes it off PATH, deletes the copy, and stops the first-launch install
+  (`-install` turns it back on).
+
+Builds run with `go run` or from a temp folder never install themselves.
 
 ## How it works
 
 Each tab is one Claude Code session. Every message you send starts one
-`claude -p --output-format stream-json --verbose --resume <session>` process in that tab's
+`claude -p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --resume <session>` process in that tab's
 directory. The tool reads the JSON event stream and shows text, tool calls and tool results. When
 the turn ends, the process exits. Because of that:
 
 - **Esc stops a turn.** It kills that turn's process tree, and the session stays resumable.
 - **A message sent while the agent is busy is queued.** It runs when the current turn finishes.
-- **Agents can't ask for permission.** In headless mode a tool that the tab's permission mode
-  doesn't allow is denied, and the denial appears in the transcript with a hint about which
-  `/mode` would allow it. New tabs default to `acceptEdits`.
+- **Agents ask for permission on a card.** When a tool needs approval that the tab's permission
+  mode doesn't give (a shell command in `acceptEdits`, an edit in `default`, a file outside the
+  project), the turn waits and the message box becomes a **permission card** showing the command
+  or the edit:
+  `y`/`enter` allow once · `a` always allow (Claude Code's own suggestion, e.g. `Bash(go test *)`,
+  saved to the project's `.claude/settings.local.json`, or a mode switch the tab keeps) ·
+  `n` deny and let the agent carry on · `esc` deny and stop the turn.
+  A tab waiting on you shows `?` in the tab bar, and a note names it if it isn't on screen.
+  New tabs default to `acceptEdits`.
 - **Closed tabs can still be resumed** in plain Claude Code with `claude --resume <id>`.
 
 ## Plan first, then implement
@@ -133,6 +153,8 @@ From a Duet project, `duet code [file]` opens all of this in a new window at the
   `/model <id>` for anything else). It applies from the next turn; the conversation carries on.
 - **shift+tab** cycles permissions: default → acceptEdits → plan (read-only) → bypassPermissions.
   The current model and mode show as chips on the message box and on each pane.
+- Anything the mode doesn't allow comes up as a **permission card** (see above) instead of
+  failing: `y` once, `a` always, `n` deny, `esc` deny and stop.
 
 ## Keys
 
@@ -141,6 +163,7 @@ Chosen to work in the plain Windows console, which drops Ctrl/Alt + arrow keys.
 | Key | Action |
 |---|---|
 | `enter` / `ctrl+j` | send / newline |
+| `y` / `a` / `n` | on a permission card: allow once / always allow / deny |
 | `esc` | stop the focused agent's turn |
 | `ctrl+n` / `ctrl+w` | new agent / close tab |
 | `ctrl+g` (F4) | number of panes, 1–4 |

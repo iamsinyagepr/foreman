@@ -285,6 +285,8 @@ func (m *model) paneCard(j int, r rect) string {
 
 	var foot string
 	switch {
+	case len(a.Asks) > 0:
+		foot = sWarn.Bold(true).Render(gAsk+" waiting for permission") + sDim.Render("  "+ansi.Truncate(a.Asks[0].Tool, max(5, r.w/2), "…"))
 	case a.running():
 		el := ""
 		if !a.TurnStart.IsZero() {

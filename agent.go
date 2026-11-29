@@ -73,8 +73,15 @@ type Agent struct {
 	sleepUntil            time.Time
 	sleepWhy              string
 
+	// Permission requests waiting for an answer (permission.go), and the
+	// tools the user denied this turn. Neither is saved: they end with the turn.
+	Asks   []*permAsk
+	denied []string
+
 	gen        int // bumps every turn so events from a killed process are ignored
 	cmd        *exec.Cmd
+	stdin      io.WriteCloser // the turn's stream-json input; closed once it ends
+	stdinMu    sync.Mutex
 	follow     bool // viewport sticks to the bottom
 	yoff       int
 	cacheLines []string
@@ -166,7 +173,10 @@ func (a *Agent) turnMode() string {
 func (a *Agent) turnEffort() string { return orDefault(a.Effort, defaultEffort) }
 
 func (a *Agent) args(planPrompt bool) []string {
-	args := []string{"-p", "--output-format", "stream-json", "--verbose"}
+	// The prompt goes in as a stream-json message so the same pipe can carry
+	// answers to permission requests (--permission-prompt-tool stdio).
+	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+		"--permission-prompt-tool", "stdio"}
 	if a.SessionID != "" {
 		args = append(args, "--resume", a.SessionID)
 	}
@@ -188,8 +198,11 @@ func (a *Agent) start(prompt string, planPrompt bool, send func(tea.Msg)) error 
 	cmd := exec.Command(claudePath, a.args(planPrompt)...)
 	cmd.Dir = a.Cwd
 	cmd.Env = childEnv()
-	cmd.Stdin = strings.NewReader(prompt)
 	hideWindow(cmd)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -202,6 +215,14 @@ func (a *Agent) start(prompt string, planPrompt bool, send func(tea.Msg)) error 
 	a.gen++
 	gen := a.gen
 	a.cmd = cmd
+	a.stdinMu.Lock()
+	a.stdin = stdin
+	a.stdinMu.Unlock()
+	a.Asks, a.denied = nil, nil
+	// Written off the UI goroutine: a long prompt can fill the pipe before
+	// the CLI starts reading it.
+	go a.writeJSON(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": prompt},
+		"parent_tool_use_id": nil, "session_id": ""})
 	a.Status = stRunning
 	a.TurnStart = time.Now()
 	a.Activity = "thinking"
@@ -230,8 +251,33 @@ func (a *Agent) start(prompt string, planPrompt bool, send func(tea.Msg)) error 
 	return nil
 }
 
+// writeJSON sends one line to the running turn's input, if it's still open.
+func (a *Agent) writeJSON(v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	a.stdinMu.Lock()
+	defer a.stdinMu.Unlock()
+	if a.stdin != nil {
+		_, _ = a.stdin.Write(append(b, '\n'))
+	}
+}
+
+// closeInput ends the turn's input, which lets the CLI exit once it's done.
+func (a *Agent) closeInput() {
+	a.stdinMu.Lock()
+	defer a.stdinMu.Unlock()
+	if a.stdin != nil {
+		_ = a.stdin.Close()
+		a.stdin = nil
+	}
+}
+
 // kill stops the running turn and any tools it spawned.
 func (a *Agent) kill() {
+	a.Asks = nil
+	a.closeInput()
 	if a.cmd == nil || a.cmd.Process == nil {
 		return
 	}
@@ -346,6 +392,7 @@ func (a *Agent) apply(ev rawEvent) (*LedgerEntry, map[string]RateWindow) {
 		}
 		return nil, w
 	case "result":
+		a.closeInput() // the turn is over: with its input closed the CLI exits
 		u := Usage{Turns: 1, CostMicros: micros(ev.TotalCostUSD), DurationMs: ev.DurationMs, Pct5h: a.pend5h, Pct7d: a.pend7d}
 		a.pend5h, a.pend7d = 0, 0
 		if ev.Usage != nil {
@@ -364,7 +411,11 @@ func (a *Agent) apply(ev rawEvent) (*LedgerEntry, map[string]RateWindow) {
 			a.add(Line{Kind: "err", Text: msg})
 			a.StopNote = "error"
 		}
+		a.Asks = nil
 		seen := map[string]bool{}
+		for _, t := range a.denied {
+			seen[t] = true // the user said no: that needs no hint
+		}
 		var names []string
 		for _, d := range ev.PermissionDenials {
 			// Asking to leave plan mode just means the plan is done: the app
@@ -378,7 +429,7 @@ func (a *Agent) apply(ev rawEvent) (*LedgerEntry, map[string]RateWindow) {
 		if len(names) > 0 && a.turnPhase == phasePlan {
 			a.add(Line{Kind: "info", Text: "planning is read-only: " + strings.Join(names, ", ") + " will run once the plan is implemented"})
 		} else if len(names) > 0 {
-			hint := "/mode acceptEdits (edits) or /mode bypassPermissions (everything)"
+			hint := "/mode acceptEdits (edits) or /mode bypassPermissions (everything), or allow it on the card"
 			if a.Mode == "acceptEdits" {
 				hint = "/mode bypassPermissions to allow every tool"
 			}

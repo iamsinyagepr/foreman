@@ -25,7 +25,25 @@ func main() {
 	open := flag.String("open", "", "open this file for editing (relative to -dir)")
 	line := flag.Int("line", 0, "with -open: the line to put the cursor on")
 	project := flag.Bool("project", false, "keep this folder's tabs in their own profile, named after the folder")
+	doInstall := flag.Bool("install", false, "put foreman on PATH (or update the copy there) so it runs from any folder, then exit")
+	doUninstall := flag.Bool("uninstall", false, "take foreman off PATH and stop it adding itself on launch, then exit")
 	flag.Parse()
+
+	if *doInstall || *doUninstall {
+		run := install
+		if *doUninstall {
+			run = uninstall
+		}
+		if err := run(); err != nil {
+			fmt.Fprintln(os.Stderr, "foreman:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// foreman <folder> is the same as foreman -dir <folder>.
+	if *dir == "" && flag.NArg() > 0 {
+		*dir = flag.Arg(0)
+	}
 
 	// Colors are the point of this UI, so an inherited NO_COLOR (Claude Code
 	// sets it for its own child processes) shouldn't switch them off; use
@@ -70,6 +88,9 @@ func main() {
 	profile = pr
 
 	m := newModel(cfg)
+	if n := autoInstall(); n != "" {
+		m.note(n)
+	}
 	m.restoreIcon = setWindowIcon() // put back by shutdown, on every way out
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	m.send = p.Send

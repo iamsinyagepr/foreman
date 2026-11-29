@@ -37,6 +37,10 @@ type rawEvent struct {
 		ToolName string `json:"tool_name"`
 	} `json:"permission_denials"`
 
+	// type == "control_request" / "control_cancel_request" (permission.go)
+	RequestID string       `json:"request_id"`
+	Request   *ctrlRequest `json:"request"`
+
 	// type == "rate_limit_event"
 	RateLimitInfo *struct {
 		UnifiedWindows map[string]struct {

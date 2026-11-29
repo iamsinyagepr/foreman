@@ -41,6 +41,7 @@ const (
 	gUnread  = "●"
 	gPending = "○"
 	gCurrent = "►"
+	gAsk     = "?"
 )
 
 var spinner = []string{"|", "/", "-", "\\"}

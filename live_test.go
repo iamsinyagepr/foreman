@@ -71,3 +71,45 @@ func TestLiveTwoTurnsAndInterrupt(t *testing.T) {
 		t.Logf("%-5s %q", l.Kind, l.Text)
 	}
 }
+
+// LIVE=1 go test -run LivePermission -v  — a tool the mode doesn't allow
+// shows a card, and allowing it lets the turn run the tool.
+func TestLivePermissionCard(t *testing.T) {
+	if os.Getenv("LIVE") == "" {
+		t.Skip("set LIVE=1")
+	}
+	os.Setenv("FOREMAN_HOME", t.TempDir())
+	dir := t.TempDir()
+	msgs := make(chan tea.Msg, 256)
+	m := newModel(config{startDir: dir, fresh: true})
+	m.send = func(x tea.Msg) { msgs <- x }
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	a := m.cur()
+	a.Model, a.Mode, a.Phase, a.Effort = "haiku", "default", phaseBuild, "low"
+
+	m.run(a, "Use the Bash tool to run exactly: echo card-ok > card.txt  Then reply done.", true)
+	asked := false
+	deadline := time.After(120 * time.Second)
+	for {
+		select {
+		case x := <-msgs:
+			m.Update(x)
+			if len(a.Asks) > 0 {
+				asked = true
+				m.onKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
+			}
+			if _, ok := x.(agentDoneMsg); ok {
+				b, _ := os.ReadFile(dir + "/card.txt")
+				if !asked || !strings.Contains(string(b), "card-ok") {
+					for _, l := range a.Lines {
+						t.Logf("%-5s %q", l.Kind, l.Text)
+					}
+					t.Fatalf("asked=%v file=%q", asked, b)
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("timeout")
+		}
+	}
+}

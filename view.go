@@ -20,7 +20,7 @@ func (m *model) showSidebar() bool {
 }
 
 // areaH is the outer height of the transcript card and the sidebar column.
-func (m *model) areaH() int { return max(5, m.h-3-(m.input.Height()+2)) }
+func (m *model) areaH() int { return max(5, m.h-3-m.bottomH()) }
 
 func (m *model) mainW() int {
 	if m.showSidebar() {
@@ -124,6 +124,8 @@ func (m *model) View() string {
 	input := card(title, foot, m.input.View(), m.w, m.input.Height()+2, a.color())
 	if a.isFile() {
 		input = m.fileInputCard(a)
+	} else if len(a.Asks) > 0 {
+		input = m.permCard(a)
 	}
 	return strings.Join([]string{m.headerView(), m.tabBar(), area, input, m.statusLine()}, "\n")
 }
@@ -232,6 +234,8 @@ func (m *model) tabIcon(t *Agent) string {
 		return "*"
 	case t.isFile():
 		return "≡"
+	case len(t.Asks) > 0:
+		return gAsk
 	case t.running():
 		return spinner[m.spin%len(spinner)]
 	case t.sleeping():
@@ -686,6 +690,7 @@ func helpView(w, h int) string {
 		{"F12", "editor theme"},
 		{"ctrl+l", "next pane (also in a file)"},
 		{"shift+tab", "cycle permission mode"},
+		{"y a n", "permission card: once, always, deny"},
 		{"ctrl+s", "advance the stage"},
 		{"ctrl+o", "board of every agent"},
 		{"ctrl+u", "usage and limits"},

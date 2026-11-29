@@ -62,6 +62,7 @@ func (m *model) shortcuts() []shortcut {
 			[2]string{"ctrl+e", "pick the model"},
 			[2]string{"alt+m", "next model (default, opus, sonnet, haiku)"},
 			[2]string{"shift+tab", "cycle permissions"},
+			[2]string{"y a n", "permission card: allow once, always allow, deny"},
 			[2]string{"alt+e", "next effort (low, medium, high, max)"},
 			[2]string{"ctrl+s", "next stage"},
 			[2]string{"pgup", "scroll up"},

@@ -291,6 +291,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gen != a.gen {
 			return m, nil
 		}
+		if t := msg.ev.Type; t == "control_request" || t == "control_cancel_request" {
+			m.onControl(a, msg.ev)
+			return m, m.tick()
+		}
 		entry, lim := a.apply(msg.ev)
 		m.absorbLimits(a, lim)
 		if entry != nil {
@@ -604,6 +608,10 @@ func (m *model) onKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	a := m.cur()
+	// A permission card takes its keys first; the rest work as usual.
+	if len(a.Asks) > 0 && !a.isFile() && m.onAskKey(a, s) {
+		return m, m.tick()
+	}
 	// A focused file gets every key except the app-wide ones.
 	if a.isFile() && !appKeys[s] {
 		return m, m.editorKey(a, k)
