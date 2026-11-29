@@ -492,6 +492,49 @@
   .reveal.in { opacity: 1; transform: none; }
   .cols .reveal:nth-child(2) { transition-delay: .08s; } .cols .reveal:nth-child(3) { transition-delay: .16s; }
 
+  /* ---- New in v0.2: one row per feature, words beside a small terminal ---- */
+  #new { background: var(--canvas); }
+  .nf { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px 56px; align-items: center; margin-top: 64px; }
+  .nf:first-of-type { margin-top: 8px; }
+  .nf .num { font: 700 12px/1 var(--mono); letter-spacing: .1em; color: var(--c); margin-bottom: 12px; }
+  .nf h3 { margin: 0 0 10px; font-size: 26px; line-height: 1.2; letter-spacing: -.01em; color: var(--slate); }
+  .nf p { margin: 0 0 12px; color: var(--steel); font-size: 17px; }
+  .nf p code { color: var(--c); font-size: 15px; }
+  .nf .term { font-size: clamp(10px, 1.05vw, 13px); }
+  .nf .scr { padding: 1.2em 1.2em 1.1em; }
+  .nf .scr .ai { color: var(--t-text); }
+  .nf .scr .ai::before { content: "● "; color: var(--t-teal); }
+  /* Permission card */
+  .pcard { position: relative; border: 1px solid #ffd84d; margin-top: 1.1em; padding: 1em .9em .7em; }
+  .pcard .ttl { position: absolute; top: -.75em; left: .6em; background: var(--t-bg); padding: 0 .4em; color: #ffd84d; font-weight: 700; white-space: nowrap; }
+  .pcard .q { color: #ffd84d; font-weight: 700; }
+  .pcard .cmd { color: #fff; font-weight: 700; padding-left: 2ch; }
+  .pcard .keys { margin-top: .9em; display: flex; flex-wrap: wrap; gap: .4em 1.4em; color: var(--t-dim); }
+  .pcard .keys b { background: #22262f; color: var(--t-text); padding: 0 .5em; font-weight: 400; margin-right: .4em; }
+  .pcard .keys .y b { animation: keyPress 4s infinite; }
+  @keyframes keyPress { 0%, 62%, 74%, 100% { background: #22262f; color: var(--t-text); } 66%, 72% { background: var(--t-teal); color: #0f1115; } }
+  .pane-foot { color: #ffd84d; font-weight: 700; margin-top: .6em; }
+  /* Select and copy: the highlight sweeps across, then the note appears */
+  .sel { background: linear-gradient(var(--t-teal), var(--t-teal)) no-repeat 0 0 / 0 100%; color: inherit; animation: sweep 5s infinite; }
+  .sel.l2 { animation-name: sweep2; }
+  @keyframes sweep { 0%, 8% { background-size: 0 100%; color: inherit; } 30%, 88% { background-size: 100% 100%; color: #0f1115; } 100% { background-size: 0 100%; } }
+  @keyframes sweep2 { 0%, 30% { background-size: 0 100%; color: inherit; } 50%, 88% { background-size: 100% 100%; color: #0f1115; } 100% { background-size: 0 100%; } }
+  .copied { margin-top: 1em; color: var(--t-teal); font-weight: 700; animation: copied 5s infinite; }
+  @keyframes copied { 0%, 52% { opacity: 0; } 56%, 88% { opacity: 1; } 100% { opacity: 0; } }
+  /* On PATH */
+  .nf .cmdtext { color: #cbd2d9; white-space: pre-wrap; }
+  .nf .cmdtext .p { color: var(--t-dim); }
+  .nf .cmdtext .u { color: #fff; font-weight: 700; }
+  .nf .cmdtext .ok { color: var(--t-teal); }
+
+  @media (max-width: 960px) {
+    .nf { grid-template-columns: 1fr; gap: 24px; margin-top: 48px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sel { background-size: 100% 100%; color: #0f1115; }
+    .copied { opacity: 1; }
+  }
+
   @media (max-width: 960px) {
     .t-body { grid-template-columns: 1fr 1fr; }
     .t-body .side, .ed-body .side { display: none; }
@@ -536,6 +579,7 @@
     <a class="brand" href="#top"><img src="icon.png" alt="">Foreman</a>
     <div class="links">
       <a href="#features">Features</a>
+      <a href="#new" class="hide-sm">New</a>
       <a href="#editor" class="hide-sm">Editor</a>
       <a href="#keys" class="hide-sm">Shortcuts</a>
       <a href="#install">Download</a>
@@ -766,6 +810,78 @@
   </div>
 </section>
 
+<!-- ===================== New in v0.2 ===================== -->
+<section id="new">
+  <div class="wrap">
+    <div class="kicker reveal" style="--c:var(--blue)">New in v0.2</div>
+    <h2 class="reveal">You stay in charge, without the friction.</h2>
+    <p class="sub reveal">Approve what an agent wants to run while it waits, copy anything on screen, and start Foreman from any folder.</p>
+
+    <div class="nf" style="--c:var(--amber)">
+      <div class="reveal">
+        <div class="num">01 · PERMISSION CARDS</div>
+        <h3>Agents ask, and you answer on the spot</h3>
+        <p>When an agent needs something its permission mode doesn't cover, like a shell command, an edit or a file outside the project, it waits. The message box turns into a card showing exactly what it wants to run.</p>
+        <p><kbd>y</kbd> allows it once. <kbd>a</kbd> always allows it, using Claude Code's own rule such as <code>Bash(go test *)</code>. <kbd>n</kbd> says no and the agent carries on, and <kbd>esc</kbd> stops the turn. A tab that's waiting on you shows <code>?</code>.</p>
+      </div>
+      <div class="term reveal" role="img" aria-label="A permission card in Foreman: Bash wants to run go test, with keys to allow once, always allow, deny, or stop.">
+        <div class="bar"><img src="icon.png" alt="">foreman<span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div>
+        <div class="scr">
+          <div class="you">add a test for the slug parser, then run the suite</div>
+          <div class="tool"><b>►</b> Edit internal/slugs/slug_test.go</div>
+          <div class="res">└ The file has been updated</div>
+          <div class="pane-foot">? waiting for permission  <span style="color:var(--t-dim);font-weight:400">Bash</span></div>
+          <div class="pcard">
+            <span class="ttl">Permission · 1 backend</span>
+            <div><span class="q">? Bash</span> wants to run <span style="color:var(--t-dim)">· Run the tests</span></div>
+            <div class="cmd">go test ./internal/...</div>
+            <div class="keys"><span class="y"><b>y</b>allow once</span><span><b>a</b>always allow Bash(go test *)</span><span><b>n</b>deny</span><span><b>esc</b>deny and stop</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nf" style="--c:var(--teal)">
+      <div class="reveal">
+        <div class="num">02 · SELECT AND COPY</div>
+        <h3>Drag to select, and it's copied</h3>
+        <p>Foreman uses the mouse for clicks, scrolling and folding, so it does the selecting for you. Drag across an agent's reply or an open file, and the text is on your clipboard as soon as you let go.</p>
+        <p>Drag past the edge of a pane to scroll as you go. In a file you get the file's own text and line endings.</p>
+      </div>
+      <div class="term reveal" role="img" aria-label="Text selected in an agent's reply in Foreman, with a note saying two lines were copied.">
+        <div class="bar"><img src="icon.png" alt="">foreman<span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div>
+        <div class="scr">
+          <div class="you">how do I run just the slug tests?</div>
+          <div class="ai">From upskale-backend, run:</div>
+          <div class="res" style="padding-left:2ch"><span class="sel">go test ./internal/slugs -run TestSlug -v</span></div>
+          <div class="ai"><span class="sel l2">Add -count=1 to skip the test cache.</span></div>
+          <div class="done">√ 4s · 5h +1% · week +0% · 212 out</div>
+          <div class="copied">copied 2 lines · click to clear</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nf" style="--c:var(--violet)">
+      <div class="reveal">
+        <div class="num">03 · FROM ANY FOLDER</div>
+        <h3>Type <code style="font-size:inherit">foreman</code> anywhere</h3>
+        <p>The first time it runs, Foreman puts itself on your PATH. You don't need admin rights or an installer. After that, open a terminal in any project and type <code>foreman</code>, or <code>foreman ..\other-project</code>, and the first tab opens right there.</p>
+        <p>Run a newer download and the copy on PATH updates itself. <code>foreman -uninstall</code> takes it off again.</p>
+      </div>
+      <div class="term reveal" role="img" aria-label="Command Prompt in a project folder: typing foreman opens Foreman there.">
+        <div class="bar"><span class="cmdico" style="color:var(--t-dim)">&gt;_</span>Command Prompt<span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div>
+        <div class="scr cmdtext"><span class="p">C:\Users\you\Downloads&gt;</span><span class="u">foreman-windows-amd64.exe</span>
+<span class="ok">added foreman to PATH: type foreman in any new terminal</span>
+
+<span class="p">C:\Users\you&gt;</span><span class="u">cd code\storefront</span>
+
+<span class="p">C:\Users\you\code\storefront&gt;</span><span class="u">foreman</span>
+<span class="ok">♦ foreman</span>  <span class="p">1 ○ storefront  + new  ctrl+n</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="how">
   <div class="wrap">
     <div class="kicker reveal" style="--c:var(--teal)">How it works</div>
@@ -773,7 +889,7 @@
     <p class="sub reveal">Foreman drives the Claude Code you already have installed and signed in. Your conversations go to Claude exactly as they would from Claude Code itself.</p>
     <div class="cols how">
       <div class="item reveal" style="--c:var(--blue)"><h3>One process per turn</h3><p>Each message runs <code>claude -p --resume</code> in the tab's folder and reads its event stream. <kbd>esc</kbd> stops it at once, and the session carries on next time.</p></div>
-      <div class="item reveal" style="--c:var(--violet)"><h3>Permissions up front</h3><p>Agents run headless, so each tab's permission mode decides what tools it may use. Anything it isn't allowed shows in the transcript.</p></div>
+      <div class="item reveal" style="--c:var(--violet)"><h3>Permissions on a card</h3><p>Each tab's permission mode decides what runs on its own. Anything beyond it waits on a card in the message box until you allow it once, always, or not at all.</p></div>
       <div class="item reveal" style="--c:var(--orange)"><h3>Saved as you go</h3><p>Tabs, transcripts, layout and a usage log live in <code>~/.foreman</code>. Close the window and pick up where you left off.</p></div>
     </div>
   </div>
@@ -800,10 +916,10 @@
     <div class="pane" id="pane-exe" role="tabpanel" aria-labelledby="tab-exe" style="--c:var(--blue-hi)">
       <div class="how">
         <ol class="steps-list">
-          <li><b>Download foreman.exe.</b> One program, nothing to install.</li>
-          <li><b>Open it</b> from your Downloads folder, or move it to a folder on your PATH first.</li>
+          <li><b>Download foreman.exe.</b> One program, with no installer.</li>
+          <li><b>Open it</b> from your Downloads folder. The first run puts Foreman on your PATH for you.</li>
           <li><b>Get past SmartScreen</b> the first time. Foreman isn't code-signed yet, so choose <b>More info</b>, then <b>Run anyway</b>.</li>
-          <li><b>Foreman opens</b> in the folder it's in. From a terminal, run <code>foreman</code> in your project instead.</li>
+          <li><b>From then on, type <code>foreman</code></b> in a new terminal in any project, and it opens right there.</li>
         </ol>
         <a class="btn primary" href="https://github.com/iamsinyagepr/foreman/releases/latest/download/foreman-windows-amd64.exe"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>Download foreman.exe</a>
       </div>

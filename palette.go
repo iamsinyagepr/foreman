@@ -68,6 +68,7 @@ func (m *model) shortcuts() []shortcut {
 			[2]string{"pgup", "scroll up"},
 			[2]string{"pgdown", "scroll down"},
 			[2]string{"ctrl+b", "back to the newest message"},
+			[2]string{"drag", "select text: it is copied when you let go"},
 		)
 	}
 	add("Tabs and panes",

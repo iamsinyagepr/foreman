@@ -115,6 +115,14 @@ sends to it. Tab moves focus between panes (or click one), ctrl+t / ctrl+r show 
 previous tab in the focused pane, alt+1…9 jumps to a tab. The layout is saved with the profile.
 On narrow screens 2 panes stack, and the sidebar steps aside at 3–4 panes.
 
+## Select and copy
+
+Foreman uses the mouse for clicks, scrolling and folding, which stops the terminal selecting text
+itself, so foreman does the selecting. **Drag** across an agent's transcript or an open file and the text
+is highlighted and **copied to the clipboard when you let go**. Dragging past the top or bottom of a
+pane scrolls it. A plain click, or any key, clears the selection. From a file you get the file's
+own text, with its own line endings. From a transcript you get what's on screen, one line per row.
+
 ## Editing files
 
 Files open as tabs next to agents, so an agent and the code it's changing can share the screen.
@@ -180,6 +188,7 @@ Chosen to work in the plain Windows console, which drops Ctrl/Alt + arrow keys.
 | `ctrl+p` | toggle sidebar |
 | `pgup` / `pgdn`, mouse wheel, `ctrl+b` | scroll / back to bottom |
 | click | focus a pane |
+| drag | select text in a transcript or file: it's copied to the clipboard when you let go |
 | F1 | help |
 | `ctrl+c` | quit (twice if agents are running); state is saved |
 

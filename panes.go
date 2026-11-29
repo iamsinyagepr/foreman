@@ -264,7 +264,9 @@ func (m *model) paneCard(j int, r rect) string {
 			sText.Render("Type a task below and press enter.")))
 	} else {
 		start := a.top(h)
-		body = strings.Join(a.cacheLines[start:min(len(a.cacheLines), start+h)], "\n")
+		shown := append([]string(nil), a.cacheLines[start:min(len(a.cacheLines), start+h)]...)
+		m.selectTranscript(a, shown, start, inner)
+		body = strings.Join(shown, "\n")
 	}
 
 	idx := m.tabIndex(a) + 1

@@ -86,6 +86,8 @@ type model struct {
 	formErr  string
 
 	boardSel int
+
+	sel *textSel // the mouse selection (select.go)
 }
 
 type tickMsg struct{}
@@ -464,6 +466,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.overlay != ovNone {
 			return m, nil
 		}
+		if m.onSelectMouse(msg) {
+			return m, m.tick()
+		}
 		j := m.paneAt(msg.X, msg.Y)
 		if j < 0 || m.panes[j] == nil {
 			return m, nil
@@ -521,6 +526,7 @@ func (m *model) onKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Tick(ctrlTapWait, func(time.Time) tea.Msg { return ctrlTapMsg{seq} })
 	}
 	m.ctrlPending = false
+	m.sel = nil // typing ends a selection (it was copied when the drag ended)
 	if strings.HasPrefix(s, "ctrl+") {
 		m.comboAt = time.Now()
 	}

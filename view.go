@@ -697,6 +697,7 @@ func helpView(w, h int) string {
 		{"ctrl+p", "toggle sidebar"},
 		{"pgup pgdn", "scroll (ctrl+b: back to bottom)"},
 		{"mouse", "click a pane to focus, wheel to scroll"},
+		{"drag", "select text: copied when you let go"},
 		{"ctrl+c", "quit (state is saved)"},
 	}
 	cmds := [][2]string{

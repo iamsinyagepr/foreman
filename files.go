@@ -523,7 +523,9 @@ func (m *model) fileInputCard(t *Agent) string {
 func (m *model) filePane(t *Agent, j int, r rect) string {
 	e := t.Edit
 	focused := j == m.focus
-	body := strings.Join(e.Render(r.w-4, r.h-2, focused, t.color()), "\n")
+	rows := e.Render(r.w-4, r.h-2, focused, t.color())
+	m.selectFile(t, rows, r.w-4)
+	body := strings.Join(rows, "\n")
 	name := t.Name
 	if e.dirty {
 		name += "*"
