@@ -14,3 +14,8 @@ func install() error {
 }
 
 func uninstall() error { return errors.New("-uninstall is Windows only") }
+
+func installedExe() string           { return "" }
+func isTempBuild(string) bool        { return true }
+func sameFile(a, b string) bool      { return a == b }
+func copyFile(src, dst string) error { return errors.New("not supported") }

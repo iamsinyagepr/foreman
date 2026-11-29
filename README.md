@@ -42,6 +42,21 @@ first tab opens in that folder. Running a newer build or download refreshes the 
 
 Builds run with `go run` or from a temp folder never install themselves.
 
+### Updates
+
+Foreman checks GitHub for a newer release when it starts and every 6 hours after that. When one
+exists, an **`↑ update vX.Y.Z`** button shows next to the name in the header. Click it, or type
+`/update`. Foreman then downloads the new .exe for your machine and checks it against the
+release's `SHA256SUMS.txt`. If it matches, Foreman swaps it in for the running one and refreshes
+the copy on PATH. The button then reads **`↻ restart for vX.Y.Z`**. Clicking that saves your tabs
+and restarts the new version in the same window. It waits until no agent is running and every
+file is saved.
+
+- `foreman -update` does the same from the command line, and `foreman -version` prints the
+  version.
+- `FOREMAN_NO_UPDATE=1` turns the check off.
+- Builds from a temp folder never update themselves.
+
 ## How it works
 
 Each tab is one Claude Code session. Every message you send starts one
@@ -215,7 +230,9 @@ changes `site/`: https://iamsinyagepr.github.io/foreman/
 
 ## Releases
 
-`scripts/release.ps1` runs the tests, then builds `dist/foreman-windows-amd64.exe` and
+Bump `appVersion` in `update.go` first: running apps compare it with the latest release's tag.
+`powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version X.Y.Z` checks the two
+match, runs the tests, then builds `dist/foreman-windows-amd64.exe` and
 `dist/foreman-windows-arm64.exe` (both with the icon) and `dist/SHA256SUMS.txt`. Upload
 them to a GitHub release; the site's download buttons point at the latest one:
 `https://github.com/iamsinyagepr/foreman/releases/latest/download/foreman-windows-amd64.exe`.

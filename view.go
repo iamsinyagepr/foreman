@@ -141,6 +141,12 @@ func shortPath(p string, w int) string {
 
 func (m *model) headerView() string {
 	left := sAccent.Bold(true).Render(" " + gLogo + " " + appTitle())
+	m.upd.btnX0, m.upd.btnX1 = 0, 0
+	if b := m.updateButton(); b != "" {
+		m.upd.btnX0 = lipgloss.Width(left) + 2
+		m.upd.btnX1 = m.upd.btnX0 + lipgloss.Width(b)
+		left += "  " + b
+	}
 	var parts []string
 	running := 0
 	for _, t := range m.tabs {

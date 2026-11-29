@@ -88,6 +88,9 @@ type model struct {
 	boardSel int
 
 	sel *textSel // the mouse selection (select.go)
+
+	upd   updateState // the update button (update.go)
+	later tea.Cmd     // a command's own follow-up, run after it returns
 }
 
 type tickMsg struct{}
@@ -216,7 +219,11 @@ func (m *model) Init() tea.Cmd {
 			m.attachLSP(t)
 		}
 	}
-	return tea.Batch(m.input.Focus(), textarea.Blink, tea.SetWindowTitle(appTitle()), inboxTick())
+	cmds := []tea.Cmd{m.input.Focus(), textarea.Blink, tea.SetWindowTitle(appTitle()), inboxTick()}
+	if updatesSupported() {
+		cmds = append(cmds, checkUpdate(), updateTick())
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m *model) save() {
@@ -333,6 +340,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case lspStatusMsg:
 		return m, nil
+
+	case updateCheckMsg:
+		m.onUpdateCheck(msg)
+		return m, m.tick()
+	case updateTickMsg:
+		return m, tea.Batch(checkUpdate(), updateTick())
+	case updateDoneMsg:
+		m.onUpdateDone(msg)
+		return m, m.tick()
 
 	case lspFormatMsg:
 		m.onFormatted(msg.path, func(e *Editor) {
@@ -454,6 +470,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseMsg:
 		m.ctrlPending = false
+		// The update button in the header.
+		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft && msg.Y == 0 &&
+			m.upd.btnX1 > m.upd.btnX0 && msg.X >= m.upd.btnX0 && msg.X < m.upd.btnX1 {
+			return m, m.pressUpdate()
+		}
 		if m.overlay == ovKeys {
 			switch msg.Button {
 			case tea.MouseButtonWheelUp:
@@ -754,7 +775,9 @@ func (m *model) onKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.input.Reset()
 		if strings.HasPrefix(text, "/") && m.command(text) {
-			return m, m.tick()
+			later := m.later
+			m.later = nil
+			return m, tea.Batch(m.tick(), later)
 		}
 		return m, m.submit(a, text)
 	}
@@ -927,6 +950,9 @@ func (m *model) command(text string) bool {
 			return true
 		}
 		m.wake(a, true) // starts the turn; the caller keeps the screen ticking
+	case "/update":
+		m.later = m.pressUpdate()
+		return true
 	case "/usage":
 		m.overlay = ovUsage
 	case "/board":

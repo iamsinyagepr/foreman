@@ -5,11 +5,22 @@
 # Both carry the icon (rsrc_windows_*.syso). Upload them to a GitHub release;
 # the site's download buttons point at the latest release's amd64 file.
 #
-#   powershell -File scripts\release.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version 0.2.1
+#
+# -Version must match appVersion in update.go: that's what the app reports
+# and compares against the latest release when it checks for updates.
+param([string]$Version = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Push-Location $root
 try {
+  $m = Select-String -Path update.go -Pattern 'var appVersion = "([^"]+)"'
+  if (-not $m) { throw "appVersion not found in update.go" }
+  $appVersion = $m.Matches[0].Groups[1].Value
+  if ($Version -and $Version.TrimStart('v') -ne $appVersion) {
+    throw "update.go says $appVersion but you're releasing ${Version}: bump appVersion first"
+  }
+  "foreman v$appVersion"
   go test ./...
   if ($LASTEXITCODE -ne 0) { throw "tests failed" }
   New-Item -ItemType Directory -Force dist | Out-Null

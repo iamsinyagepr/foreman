@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -27,7 +28,22 @@ func main() {
 	project := flag.Bool("project", false, "keep this folder's tabs in their own profile, named after the folder")
 	doInstall := flag.Bool("install", false, "put foreman on PATH (or update the copy there) so it runs from any folder, then exit")
 	doUninstall := flag.Bool("uninstall", false, "take foreman off PATH and stop it adding itself on launch, then exit")
+	doUpdate := flag.Bool("update", false, "download and install the latest release, then exit")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Println("foreman v" + appVersion)
+		return
+	}
+	if *doUpdate {
+		cleanOldBinary()
+		if err := updateNow(); err != nil {
+			fmt.Fprintln(os.Stderr, "foreman: update:", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if *doInstall || *doUninstall {
 		run := install
@@ -73,6 +89,7 @@ func main() {
 	}
 
 	migrateDataDir() // the data folder from before the rename, if it's still there
+	cleanOldBinary() // what the last update set aside
 
 	explicit := false
 	flag.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "profile" })
@@ -111,4 +128,34 @@ func main() {
 		fmt.Fprintln(os.Stderr, "foreman:", err)
 		os.Exit(1)
 	}
+	if m.upd.restart {
+		os.Exit(relaunch())
+	}
+}
+
+// relaunch starts the (just updated) binary in this window with the same
+// arguments, and returns its exit code.
+func relaunch() int {
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "foreman: restart:", err)
+		return 1
+	}
+	// The same arguments, less -fresh: the point is to come back to these tabs.
+	var args []string
+	for _, a := range os.Args[1:] {
+		if t := strings.TrimLeft(a, "-"); t != "fresh" && !strings.HasPrefix(t, "fresh=") {
+			args = append(args, a)
+		}
+	}
+	c := exec.Command(self, args...)
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := c.Run(); err != nil {
+		if x, ok := err.(*exec.ExitError); ok {
+			return x.ExitCode()
+		}
+		fmt.Fprintln(os.Stderr, "foreman: restart:", err)
+		return 1
+	}
+	return 0
 }

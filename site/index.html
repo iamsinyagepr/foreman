@@ -302,6 +302,15 @@
     box-shadow: 0 24px 50px -18px rgba(15, 17, 21, .45), 0 0 0 1px rgba(15, 17, 21, .06); border-top: 4px solid var(--c);
     opacity: 0; transform: translateY(14px) scale(.97); transition: opacity .45s, transform .55s cubic-bezier(.2, .8, .2, 1.2); }
   body.story-on .float.on { opacity: 1; transform: none; }
+  /* "Next" on each card scrolls to the following step (or section). */
+  .float .next { display: none; }
+  body.story-on .float .next { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 6px 12px 6px 14px; pointer-events: auto; cursor: pointer;
+    font: 600 13px/1 var(--sans); color: #fff; background: var(--c); border: 0; border-radius: 999px; box-shadow: 0 6px 14px -6px var(--c); transition: transform .15s, filter .15s; }
+  body.story-on .float .next:hover, body.story-on .float .next:focus-visible { filter: brightness(1.08); transform: translateX(2px); outline: none; }
+  body.story-on .float .next:focus-visible { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--c); }
+  body.story-on .float .next svg { width: 14px; height: 14px; }
+  body.story-on .float .next small { font: 500 11px/1 var(--mono); opacity: .8; }
+  body.story-on .float:not(.on) .next { pointer-events: none; }
   body.story-on .float h4 { display: none; }
   body.story-on .float p { margin-top: 8px; }
   body.story-on .float .pulse { display: block; position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--c); top: 16px; right: 16px; }
@@ -1409,6 +1418,29 @@ const KeysDemo = (() => {
       pre: 0, post: 0, dy0: 0, // screens before the steps / after them; see setup()
     };
   });
+  // "Next" on each card: scroll to where the following step shows, or after
+  // the last step to the next section (its first step, if it's a story too).
+  const ARROW = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg>';
+  const INTO = 0.35; // how far into a step to land, in steps
+  function goStep(k, i) {
+    const st = stories[k], vh = innerHeight;
+    let top;
+    if (i < st.floats.length) top = st.sec.offsetTop + (st.pre + LEAD + (i + INTO) * STEP) * vh;
+    else if (st.slideOut && stories[k + 1]) { const nx = stories[k + 1]; top = nx.sec.offsetTop + (nx.pre + LEAD + INTO * STEP) * vh; }
+    else top = st.sec.nextElementSibling.offsetTop - 68; // under the nav bar
+    scrollTo({ top: Math.round(top), behavior: "smooth" });
+  }
+  stories.forEach((st, k) => st.floats.forEach((f, i) => {
+    const n = st.floats.length, last = i === n - 1;
+    const after = st.sec.nextElementSibling, name = after?.querySelector(".kicker")?.textContent.trim();
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "next";
+    b.innerHTML = last ? `Next: ${name || "more"} ${ARROW}` : `Next <small>${i + 2}/${n}</small> ${ARROW}`;
+    b.setAttribute("aria-label", last ? `Go to ${name || "the next section"}` : `Go to step ${i + 2} of ${n}`);
+    b.addEventListener("click", () => goStep(k, i + 1));
+    f.appendChild(b);
+  }));
   const hero = document.querySelector(".hero"), heroGrid = document.getElementById("hero-grid");
   const ease = (p) => p * p * (3 - 2 * p);
   const clamp = (v) => Math.max(0, Math.min(1, v));
