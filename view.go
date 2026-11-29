@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -84,6 +85,7 @@ func (m *model) View() string {
 	if m.w == 0 {
 		return ""
 	}
+	m.zones = m.zones[:0]
 	a := m.cur()
 	var area string
 	switch m.overlay {
@@ -116,7 +118,12 @@ func (m *model) View() string {
 	}
 	area = lipgloss.NewStyle().Height(m.areaH()).MaxHeight(m.areaH()).Render(area)
 
-	title := colored(a.color()).Bold(true).Render(fmt.Sprintf("%s message %d %s", gYou, m.active+1, a.Name)) + "  " + modelChip(a) + " " + phaseChips(a)
+	head := colored(a.color()).Bold(true).Render(fmt.Sprintf("%s message %d %s", gYou, m.active+1, a.Name)) + "  "
+	title := head + modelChip(a) + " " + phaseChips(a)
+	if !a.isFile() && len(a.Asks) == 0 {
+		// The card's top border is "┌─ " then the title.
+		m.chipZones(a, 2+m.areaH(), 3+lipgloss.Width(head), m.w-3)
+	}
 	foot := sDim.Render("enter send · ctrl+j new line · tap ctrl for shortcuts")
 	if a.running() {
 		foot = sWarn.Render("busy — enter queues · esc stops")
@@ -297,6 +304,21 @@ func (m *model) tabBar() string {
 			break
 		}
 	}
+	// Each tab and "+ new" can be clicked. The bar is " " + [‹ ] + tabs + [ ›] + " " + plus.
+	x := 1
+	if lo > 0 {
+		x += lipgloss.Width("‹ ")
+	}
+	for i := lo; i < hi; i++ {
+		i, w := i, lipgloss.Width(labels[i])
+		m.zone(1, x, w, m.w, func() tea.Cmd { m.switchTo(i); return m.tick() })
+		x += w + 1
+	}
+	x-- // no space after the last tab
+	if hi < len(labels) {
+		x += lipgloss.Width(" ›")
+	}
+	m.zone(1, x+1, lipgloss.Width(plus), m.w, func() tea.Cmd { return m.openForm() })
 	out := strings.Join(labels[lo:hi], " ")
 	if lo > 0 {
 		out = sDim.Render("‹ ") + out
@@ -333,16 +355,26 @@ func (m *model) statusLine() string {
 	// steps each one, its command, and what it is set to now. The hints
 	// give way first when narrow.
 	right := ""
+	var rightParts []string
 	if !a.isFile() {
-		right = strings.Join([]string{
+		rightParts = []string{
 			keyHint("alt+m", "/model "+modelName(a.Model)),
 			keyHint("shift+tab", "/mode "+orDefault(a.Mode, "default")),
 			keyHint("alt+e", "/effort "+a.turnEffort()),
-		}, "   ") + " "
+		}
+		right = strings.Join(rightParts, "   ") + " "
 	}
 	left := ansi.Truncate(" "+strings.Join(hints, "   "), max(0, m.w-lipgloss.Width(right)-2), "…")
 	if right == "" {
 		return left
+	}
+	// Each of the three can be clicked to step it, like its key.
+	x := lipgloss.Width(left) + max(1, m.w-lipgloss.Width(left)-lipgloss.Width(right))
+	acts := []func(){func() { m.cycleModel(a) }, func() { m.cycleMode(a) }, func() { m.setEffort(a, "") }}
+	for i, p := range rightParts {
+		act := acts[i]
+		m.zone(m.h-1, x, lipgloss.Width(p), m.w, func() tea.Cmd { act(); return m.tick() })
+		x += lipgloss.Width(p) + 3
 	}
 	return left + strings.Repeat(" ", max(1, m.w-lipgloss.Width(left)-lipgloss.Width(right))) + right
 }
@@ -703,6 +735,7 @@ func helpView(w, h int) string {
 		{"ctrl+p", "toggle sidebar"},
 		{"pgup pgdn", "scroll (ctrl+b: back to bottom)"},
 		{"mouse", "click a pane to focus, wheel to scroll"},
+		{"click", "a tab, + new, or a model/mode/effort chip"},
 		{"drag", "select text: copied when you let go"},
 		{"ctrl+c", "quit (state is saved)"},
 	}

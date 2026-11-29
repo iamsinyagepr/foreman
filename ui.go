@@ -91,6 +91,8 @@ type model struct {
 
 	upd   updateState // the update button (update.go)
 	later tea.Cmd     // a command's own follow-up, run after it returns
+
+	zones []clickZone // clickable spots on the screen as last drawn (click.go)
 }
 
 type tickMsg struct{}
@@ -486,6 +488,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.overlay != ovNone {
 			return m, nil
+		}
+		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
+			if cmd, ok := m.clickZoneAt(msg.X, msg.Y); ok {
+				return m, tea.Batch(cmd, m.tick())
+			}
 		}
 		if m.onSelectMouse(msg) {
 			return m, m.tick()

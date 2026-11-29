@@ -5,7 +5,7 @@
 # Both carry the icon (rsrc_windows_*.syso). Upload them to a GitHub release;
 # the site's download buttons point at the latest release's amd64 file.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version 0.2.1
+#   powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version 0.2.2
 #
 # -Version must match appVersion in update.go: that's what the app reports
 # and compares against the latest release when it checks for updates.

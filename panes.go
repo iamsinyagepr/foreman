@@ -301,6 +301,9 @@ func (m *model) paneCard(j int, r rect) string {
 		foot = sDim.Render("↑ scrolled · pgdn or ctrl+b to follow")
 	default:
 		foot = modelChip(a) + " " + phaseChips(a)
+		// card() draws the foot as "└" + rule + " " + foot + " ─┘".
+		fw := lipgloss.Width(ansi.Truncate(foot, max(1, r.w-8), "…")) + 2
+		m.chipZones(a, r.y+r.h-1, r.x+1+max(0, r.w-3-fw)+1, r.x+r.w-3)
 	}
 	return card(title, foot, body, r.w, r.h, border)
 }

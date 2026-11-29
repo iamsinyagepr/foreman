@@ -174,6 +174,8 @@ From a Duet project, `duet code [file]` opens all of this in a new window at the
 
 - **ctrl+e** opens a model picker for the focused agent (opus, sonnet, haiku, or a pinned id;
   `/model <id>` for anything else). It applies from the next turn; the conversation carries on.
+- The **model, mode and effort chips** on the message box, on each pane's footer and on the status
+  line can be **clicked** to step them, as their keys do.
 - **shift+tab** cycles permissions: default → acceptEdits → plan (read-only) → bypassPermissions.
   The current model and mode show as chips on the message box and on each pane.
 - Anything the mode doesn't allow comes up as a **permission card** (see above) instead of
@@ -202,7 +204,7 @@ Chosen to work in the plain Windows console, which drops Ctrl/Alt + arrow keys.
 | `ctrl+u` (F2) | usage and plan limits |
 | `ctrl+p` | toggle sidebar |
 | `pgup` / `pgdn`, mouse wheel, `ctrl+b` | scroll / back to bottom |
-| click | focus a pane |
+| click | focus a pane · a tab shows it · `+ new` opens the new-agent form · a model, mode or effort chip steps it (like `alt+m`, `shift+tab`, `alt+e`) |
 | drag | select text in a transcript or file: it's copied to the clipboard when you let go |
 | F1 | help |
 | `ctrl+c` | quit (twice if agents are running); state is saved |
