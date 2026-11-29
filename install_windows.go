@@ -35,11 +35,83 @@ func installedExe() string { return filepath.Join(installDir(), "foreman.exe") }
 func optOutFile() string { return filepath.Join(dataDir(), "no-path") }
 
 // autoInstall runs on every launch. It returns a note for the UI when it did
-// something; failures are quiet, since this is a convenience.
+// something, or when typing foreman would run some other copy; failures are
+// quiet, since this is a convenience.
 func autoInstall() string {
 	if _, err := os.Stat(optOutFile()); err == nil {
 		return ""
 	}
+	note := installSteps()
+	if s := shadowedBy(); s != "" {
+		return shadowNote(s)
+	}
+	return note
+}
+
+func shadowNote(other string) string {
+	return "typing foreman runs an older copy, " + other + ", which is earlier on PATH: delete it to use this one (and get updates)"
+}
+
+// shadowedBy is the foreman a new terminal would run instead of the
+// installed one, if there is one: cmd looks through PATH (the system's, then
+// the user's) folder by folder, trying each PATHEXT extension in turn.
+func shadowedBy() string {
+	if !fileExists(installedExe()) {
+		return ""
+	}
+	exts := strings.Split(strings.ToLower(os.Getenv("PATHEXT")), ";")
+	if os.Getenv("PATHEXT") == "" {
+		exts = []string{".com", ".exe", ".bat", ".cmd"}
+	}
+	for _, dir := range pathDirs() {
+		if samePath(dir, installDir()) {
+			return ""
+		}
+		for _, e := range exts {
+			if e == "" {
+				continue
+			}
+			if p := filepath.Join(dir, "foreman"+e); fileExists(p) && !sameFile(p, installedExe()) {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+// pathDirs is the PATH a new terminal gets: the system's, then the user's.
+func pathDirs() []string {
+	var dirs []string
+	for _, src := range []struct {
+		root registry.Key
+		path string
+	}{
+		{registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`},
+		{registry.CURRENT_USER, "Environment"},
+	} {
+		k, err := registry.OpenKey(src.root, src.path, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		v, _, err := k.GetStringValue("Path")
+		k.Close()
+		if err != nil {
+			continue
+		}
+		for _, d := range strings.Split(v, ";") {
+			if d = strings.TrimSpace(d); d != "" {
+				if x, err := registry.ExpandString(d); err == nil {
+					d = x
+				}
+				dirs = append(dirs, d)
+			}
+		}
+	}
+	return dirs
+}
+
+// installSteps copies foreman into place and onto PATH, as needed.
+func installSteps() string {
 	self, err := os.Executable()
 	if err != nil || isTempBuild(self) {
 		return "" // `go run` and test binaries live in temp folders
@@ -87,6 +159,9 @@ func install() error {
 		fmt.Println(n)
 	} else {
 		fmt.Println(installDir(), "is already on PATH")
+	}
+	if s := shadowedBy(); s != "" {
+		fmt.Println("warning:", shadowNote(s))
 	}
 	fmt.Println("open a new terminal and type: foreman   (or foreman <folder>)")
 	return nil

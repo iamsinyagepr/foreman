@@ -40,7 +40,9 @@ first tab opens in that folder. Running a newer build or download refreshes the 
 - `foreman -uninstall` takes it off PATH, deletes the copy, and stops the first-launch install
   (`-install` turns it back on).
 
-Builds run with `go run` or from a temp folder never install themselves.
+Builds run with `go run` or from a temp folder never install themselves. If another `foreman`
+earlier on PATH would run instead of the installed one (an old `go build -o` somewhere), the
+launch note and `-install` name it, since that copy won't update.
 
 ### Updates
 
