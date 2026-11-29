@@ -1,0 +1,2057 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foreman</title>
+<meta name="description" content="Run several Claude Code agents side by side in one lightweight terminal: tabs and live panes, a code editor, progress tracking and your plan limits in view.">
+<meta property="og:title" content="Foreman">
+<meta property="og:description" content="Run your Claude Code agents side by side, in one lightweight terminal.">
+<meta property="og:image" content="screenshot-panes.png">
+<link rel="icon" type="image/png" href="icon.png">
+<!--
+  Static site for Foreman: this file, its images, nothing to build.
+  Published to GitHub Pages from /site by .github/workflows/pages.yml:
+  https://iamsinyagepr.github.io/foreman/
+  The download buttons point at the latest release's amd64 build
+  (https://github.com/iamsinyagepr/foreman/releases/latest/download/foreman-windows-amd64.exe),
+  which scripts/release.ps1 builds and a GitHub release carries.
+-->
+<style>
+  :root {
+    /* Light page: Upskale tokens (upskaleapp/src/styles/tokens.css) */
+    --page: #fbfcfd; --canvas: #eef0f2; --ink: #2b2d31; --steel: #5c6068; --hairline: #cbd2d9; --slate: #0f1115;
+    /* The colours: the icon's blue first, then the token palette */
+    --blue: #2f6fed; --blue-hi: #4d8bf8; --violet: #8b5cf6; --teal: #00b08b; --amber: #e8a33d; --orange: #d97757; --green: #1fae55;
+    --radius: 14px;
+    /* The black parts: the download section and the footer */
+    --night: #000; --night-2: #0d0f13; --night-3: #1a1d24; --night-line: #22262f; --night-text: #e9ebef; --night-dim: #9aa0a8; --night-faint: #6b7280;
+    --sans: "Geist", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --frame: min(1112px, 100% - 48px); /* the nav bar's content width: 1160px less its 24px sides (100% so the scrollbar doesn't count) */
+    /* Each scroll story's own background, a soft tint of its colour (as
+       r g b, so the first one can fade in over the hero). */
+    --bg-features: 236 242 253; --bg-editor: 252 241 236; --bg-keys: 243 239 254;
+    --mono: "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, kbd, pre { font-family: var(--mono); }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+  .cols > *, .steps > * { min-width: 0; }
+
+  .progress { position: fixed; top: 0; left: 0; height: 3px; width: 100%; z-index: 50; transform-origin: 0 50%; transform: scaleX(0);
+    background: linear-gradient(90deg, var(--blue), var(--violet), var(--orange), var(--amber), var(--green), var(--teal)); }
+
+  /* ---- Nav ---------------------------------------------------------------- */
+  /* Fixed to the top with nothing behind it, so the hero's dots run under it,
+     and above the card flip. Its text is light over the black parts and turns
+     dark (.on-light, set by script) while a light section is behind it. */
+  nav { position: fixed; top: 0; left: 0; right: 0; z-index: 45; }
+  nav .brand, nav .links a { transition: color .3s; }
+  nav.on-light .brand { color: var(--ink); }
+  nav.on-light .links a { color: var(--steel); }
+  nav.on-light .links a:hover { color: var(--ink); }
+  nav.on-light .links a::after { background: var(--blue); }
+  nav .wrap { display: flex; align-items: center; gap: 28px; height: 68px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: #fff; font-size: 18px; }
+  .brand img { width: 30px; height: 30px; transition: transform .4s cubic-bezier(.2, .8, .2, 1.4); }
+  .brand:hover { text-decoration: none; }
+  .brand:hover img { transform: rotate(-8deg) scale(1.08); }
+  nav .links { display: flex; gap: 24px; margin-left: auto; font-size: 15px; }
+  nav .links a { color: var(--night-dim); position: relative; }
+  nav .links a::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px; background: var(--blue-hi); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
+  nav .links a:hover { color: #fff; text-decoration: none; }
+  nav .links a:hover::after { transform: scaleX(1); }
+
+  /* ---- Hero --------------------------------------------------------------- */
+  /* The hero's content scrolls with the page; its black and the dots behind
+     it are fixed to the screen and fade out as you scroll (script sets the
+     opacity). Later sections paint over it, so it never covers them. */
+  .hero { position: relative; min-height: 100vh; color: var(--night-text); }
+  .hero-bg { position: fixed; inset: 0; background: var(--night); pointer-events: none; }
+  .hero h1 { color: #fff; }
+  .hero .lead { color: var(--night-dim); }
+  .hero-install pre { background: var(--night-2); border: 1px solid var(--night-line); }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  /* Left-aligned on the nav bar's width, the same as the terminals below:
+     the title and subtext on the left, the download and install on the right. */
+  .hero-text { position: relative; padding: 150px 24px 120px; text-align: left; pointer-events: none; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 56px; align-items: end; }
+  .hero-grid h1 { margin-top: 0; }
+  .hero-grid .lead { margin-bottom: 4px; }
+  .hero-install { pointer-events: auto; }
+  .hero-install .ctas { margin-top: 0; }
+  .hero-install .btn { width: 100%; justify-content: center; } /* as wide as the commands under it */
+  .hero-install pre { margin-top: 0; font-size: 13.5px; }
+  .or { display: flex; align-items: center; gap: 12px; margin: 16px 0; font: 600 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--night-dim); }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--night-line); }
+  .hero-text a { pointer-events: auto; }
+  .blink { animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  h1 { font-size: clamp(38px, 5.4vw, 66px); line-height: 1.03; letter-spacing: -.035em; margin: 22px 0 18px; color: var(--slate); }
+  .grad { background: linear-gradient(100deg, var(--blue), var(--violet) 40%, var(--orange) 70%, var(--blue)); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 8s linear infinite; }
+  @keyframes shine { to { background-position: -220% 0; } }
+  .lead { font-size: 20px; color: var(--steel); margin: 0; }
+  .ctas { display: flex; gap: 12px; justify-content: flex-start; margin-top: 34px; flex-wrap: wrap; }
+  .btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 10px; font-weight: 600; color: var(--ink); background: #fff; border: 1px solid var(--hairline); transition: transform .15s, box-shadow .2s, border-color .2s; }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); border-color: var(--steel); }
+  /* The one call to action: solid white, lifted by a shadow. */
+  .btn.primary { background: #fff; color: var(--slate); border-color: #fff; padding: 15px 26px; font-size: 17px;
+    box-shadow: 0 1px 2px rgba(15, 17, 21, .08), 0 14px 34px -10px rgba(15, 17, 21, .28), 0 0 0 1px rgba(15, 17, 21, .06); }
+  .btn.primary:hover { border-color: #fff; box-shadow: 0 1px 2px rgba(15, 17, 21, .08), 0 20px 40px -10px rgba(15, 17, 21, .32), 0 0 0 1px rgba(15, 17, 21, .06); }
+  .btn.primary svg { color: var(--blue); }
+  .btn.primary::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(47, 111, 237, .12) 50%, transparent 70%); transform: translateX(-120%); transition: transform .6s; }
+  .btn.primary:hover::after { transform: translateX(120%); }
+  .btn svg { width: 18px; height: 18px; }
+
+  /* ---- Terminals (dark, on the light page) ---------------------------------
+     Sized in em so each scales with its font size, which follows the window. */
+  .term { --t-bg: #0c0c0c; --t-text: #cbd2d9; --t-dim: #5c6068; --t-rule: #22262f; --t-blue: #4d8bf8; --t-teal: #00d2a6;
+    position: relative; font: clamp(8.5px, 1.02vw, 12.5px)/1.55 var(--mono); text-align: left; color: var(--t-text);
+    border-radius: var(--radius); background: var(--t-bg); overflow: hidden;
+    box-shadow: 0 50px 100px -30px rgba(15, 17, 21, .45), 0 20px 40px -20px rgba(47, 111, 237, .35), 0 0 0 1px rgba(15, 17, 21, .1); }
+  .term .bar { position: relative; z-index: 3; display: flex; align-items: center; gap: .6em; padding: .7em 1em; background: #16181d; border-bottom: 1px solid #22262f; color: var(--t-dim); }
+  .term .bar img { width: 1.3em; height: 1.3em; }
+  .term .bar .dots { margin-left: auto; display: flex; gap: .5em; }
+  /* Pause/play for the features terminal's loop. Stories turn clicks off,
+     so it turns them back on for itself. */
+  .t-pause { margin-left: auto; pointer-events: auto; display: inline-flex; align-items: center; gap: .45em; font: inherit; color: var(--t-dim); background: transparent; border: 1px solid #2a2e38; border-radius: 999px; padding: .15em .75em .15em .6em; cursor: pointer; transition: color .2s, border-color .2s; }
+  .t-pause:hover, .t-pause:focus-visible { color: var(--t-text); border-color: var(--t-dim); outline: none; }
+  .t-pause svg { width: .85em; height: .85em; fill: currentColor; }
+  .t-pause .i-play, .t-pause[aria-pressed="true"] .i-pause { display: none; }
+  .t-pause[aria-pressed="true"] .i-play { display: inline; }
+  .t-pause + .dots { margin-left: 1em; }
+  .t-pause[hidden] { display: none; }
+  .term.paused, .term.paused * { animation-play-state: paused !important; }
+  .term.paused .log > div { animation: none; } /* frozen at its start, a line's fade-in would hide it */
+  .term .bar .dots i { width: .8em; height: .8em; border-radius: 50%; display: block; }
+  .t-screen { padding: .5em .8em .6em; position: relative; }
+  .t-head, .t-tabs, .t-status { display: flex; align-items: center; gap: 1em; white-space: nowrap; }
+  .t-head .r { margin-left: auto; color: var(--t-dim); }
+  .t-head b { font-weight: 700; color: var(--t-blue); }
+  .logo { color: var(--t-blue); font-weight: 700; }
+  .t-tabs { gap: .5em; margin: .2em 0 .5em; }
+  .tab { padding: 0 .6em; background: var(--t-rule); }
+  .tab.on { background: var(--t-blue); color: #0f1115; font-weight: 700; }
+  .tab.file { color: #d97757; }
+  .tab.file.on { background: #d97757; color: #0f1115; }
+  .tab.back { color: #8b5cf6; }
+  .t-body { display: grid; grid-template-columns: 1.15fr 1fr 17.5em; gap: .6em; height: 22em; }
+  .box { position: relative; border: 1px solid var(--t-dim); padding: .9em .8em .6em; min-width: 0; }
+  .box.focus { border-color: var(--t-blue); }
+  .box .ttl { position: absolute; top: -.75em; left: .6em; background: var(--t-bg); padding: 0 .4em; white-space: nowrap; }
+  .box .ft { position: absolute; bottom: -.72em; right: .6em; background: var(--t-bg); padding: 0 .4em; white-space: nowrap; color: var(--t-dim); }
+  .log { position: absolute; inset: .9em .8em .9em; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+  .log > div { white-space: pre-wrap; word-break: break-word; animation: lineIn .25s ease-out; }
+  @keyframes lineIn { from { opacity: 0; transform: translateY(.4em); } to { opacity: 1; transform: none; } }
+  .you { background: #22262f; color: #fff; font-weight: 700; padding: 0 .4em; margin: .3em 0; }
+  .you::before { content: "» "; color: var(--t-blue); }
+  .ai::before { content: "● "; color: #d97757; }
+  .tool { color: var(--t-dim); } .tool b { color: #2f6fed; }
+  .res { color: var(--t-dim); padding-left: 2em; }
+  .done { color: var(--t-dim); } .done b { color: var(--t-teal); font-weight: 400; }
+  .ok { color: var(--t-teal); }
+  .hl { background: #22262f; color: #ffd84d; padding: 0 .2em; }
+  .spin { color: #ffd84d; }
+  .code { position: absolute; inset: .9em .5em .9em; overflow: hidden; }
+  .code > div, .ecode > div { white-space: pre; display: flex; }
+  .code .n { color: var(--t-dim); width: 2.6em; text-align: right; padding-right: 1em; flex: none; }
+  .code > div.now { background: #171a21; }
+  .caret { display: inline-block; width: .6em; background: var(--t-blue); animation: blink 1s steps(1) infinite; }
+  .k-fn { color: #2f6fed; font-weight: 700; } .k-ty { color: var(--t-teal); } .k-key { color: #ffd84d; }
+  .k-str { color: #25d366; } .k-int { color: #d97757; font-weight: 700; } .k-mem { color: #e8a33d; } .k-p { color: var(--t-dim); }
+  .side { display: flex; flex-direction: column; gap: .7em; min-width: 0; }
+  .side .box { padding-top: .8em; }
+  .side .box > div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .lbl { color: var(--t-dim); font-weight: 700; display: inline-block; width: 4.6em; }
+  .meter { display: inline-block; vertical-align: middle; width: 7.5em; height: .8em; background: repeating-linear-gradient(90deg, #2a2e38 0 .45em, transparent .45em .6em); position: relative; }
+  .meter i { position: absolute; inset: 0 auto 0 0; background: var(--t-blue); transition: width 1.2s cubic-bezier(.2, .8, .2, 1); }
+  .pbar { height: .7em; background: #22262f; margin: .3em 0 .4em; position: relative; }
+  .pbar i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--t-blue); transition: width .6s; }
+  .plan div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plan .d { color: var(--t-dim); } .plan .d::first-letter { color: var(--t-teal); }
+  .plan .a { color: #fff; font-weight: 700; } .plan .a::first-letter { color: #ffd84d; }
+  .stagebox span { color: var(--t-blue); }
+  .t-input { position: relative; border: 1px solid var(--t-blue); margin-top: .8em; padding: .8em .8em .6em; height: 4.2em; }
+  .t-input .ttl { position: absolute; top: -.75em; left: .6em; background: var(--t-bg); padding: 0 .4em; color: var(--t-blue); font-weight: 700; white-space: nowrap; }
+  .chip { background: #22262f; color: var(--t-text); padding: 0 .4em; font-weight: 400; }
+  .chip.mode { background: #8b5cf6; color: #0f1115; font-weight: 700; }
+  .chip.warn { background: #ffd84d; color: #0f1115; font-weight: 700; }
+  .t-input .typed { color: #fff; }
+  .t-input .ph { color: var(--t-dim); }
+  .t-input .caret { height: 1.1em; vertical-align: -.2em; }
+  .t-status { margin-top: .6em; color: var(--t-dim); gap: 1.4em; }
+  .t-status > span { padding: .1em .2em; }
+  .t-status kbd { font-size: 1em; padding: 0 .5em; background: #22262f; color: var(--t-text); border: 0; border-radius: 0; box-shadow: none; }
+  .spot { box-shadow: 0 0 0 2px var(--spot, #4d8bf8), 0 0 30px 6px color-mix(in srgb, var(--spot, #4d8bf8) 55%, transparent) !important; z-index: 4; transition: box-shadow .4s; }
+
+  /* The editor terminal. Themes swap the code colours and background. */
+  .ed { --e-bg: #0c0c0c; --e-line: #171a21; --e-fn: #2f6fed; --e-ty: #00d2a6; --e-key: #ffd84d; --e-str: #25d366; --e-int: #d97757; --e-mem: #e8a33d; --e-p: #5c6068; --e-text: #cbd2d9; }
+  .ed.th-dracula { --e-bg: #282a36; --e-line: #353746; --e-fn: #50fa7b; --e-ty: #8be9fd; --e-key: #ff79c6; --e-str: #f1fa8c; --e-int: #ffb86c; --e-mem: #bd93f9; --e-p: #6272a4; --e-text: #f8f8f2; }
+  .ed.th-nord { --e-bg: #2e3440; --e-line: #3b4252; --e-fn: #88c0d0; --e-ty: #8fbcbb; --e-key: #81a1c1; --e-str: #a3be8c; --e-int: #ebcb8b; --e-mem: #b48ead; --e-p: #616e88; --e-text: #d8dee9; }
+  .ed.th-tokyo { --e-bg: #1a1b26; --e-line: #292e42; --e-fn: #7aa2f7; --e-ty: #2ac3de; --e-key: #bb9af7; --e-str: #9ece6a; --e-int: #ff9e64; --e-mem: #e0af68; --e-p: #565f89; --e-text: #c0caf5; }
+  .ed.th-gruvbox { --e-bg: #282828; --e-line: #3c3836; --e-fn: #b8bb26; --e-ty: #8ec07c; --e-key: #fe8019; --e-str: #b8bb26; --e-int: #fabd2f; --e-mem: #d3869b; --e-p: #7c6f64; --e-text: #ebdbb2; }
+  .ed-body { display: grid; grid-template-columns: 1fr 17.5em; gap: .6em; height: 22em; }
+  .ed-pane { background: var(--e-bg); transition: background .5s; }
+  .ecode { position: absolute; inset: .9em .5em .9em; overflow: hidden; color: var(--e-text); }
+  .ecode .n { color: var(--t-dim); width: 2.4em; text-align: right; flex: none; }
+  .ecode .g { width: 1.2em; text-align: center; flex: none; color: #3a3f4b; }
+  .ecode .g.fold { color: var(--t-blue); }
+  .ecode .d { width: 1em; flex: none; color: #e5484d; }
+  .ecode .now { background: var(--e-line); }
+  .ecode .err { text-decoration: underline wavy #e5484d; text-underline-offset: .25em; }
+  .ecode .tag { background: #22262f; color: var(--t-text); padding: 0 .3em; margin-left: .3em; }
+  .ed .k-fn { color: var(--e-fn); } .ed .k-ty { color: var(--e-ty); } .ed .k-key { color: var(--e-key); } .ed .k-str { color: var(--e-str); }
+  .ed .k-int { color: var(--e-int); } .ed .k-mem { color: var(--e-mem); } .ed .k-p { color: var(--e-p); }
+  .popup { position: absolute; z-index: 3; background: #22262f; min-width: 19em; display: none; box-shadow: 0 .6em 1.4em rgba(0, 0, 0, .5); }
+  .popup.on { display: block; animation: lineIn .2s ease-out; }
+  .popup div { display: flex; justify-content: space-between; gap: 2em; padding: 0 .6em; }
+  .popup div.sel { background: var(--t-blue); color: #0f1115; font-weight: 700; }
+  .popup div span:last-child { color: var(--t-dim); }
+  .popup div.sel span:last-child { color: #0f1115; }
+  .probs div { color: #e5484d; }
+  .probs .okp { color: var(--t-teal); }
+
+  /* The shortcuts terminal: the app behind, the Shortcuts modal over it. */
+  .sc-back { opacity: .28; filter: saturate(.6); }
+  .sc-modal { position: absolute; left: 50%; top: 2.6em; width: 46em; margin-left: -23em; background: var(--t-bg); border: 1px solid #00d2a6; padding: 1.1em 1.4em 1em; transform: scale(.94); opacity: 0; transition: transform .45s cubic-bezier(.2, .8, .2, 1.2), opacity .35s; }
+  .sc-modal.on { transform: none; opacity: 1; }
+  .sc-modal .ttl { position: absolute; top: -.75em; left: .8em; background: var(--t-bg); padding: 0 .4em; color: #00d2a6; font-weight: 700; }
+  .sc-modal .ft { position: absolute; bottom: -.75em; right: .8em; background: var(--t-bg); padding: 0 .4em; color: var(--t-dim); }
+  .sc-filter { margin-bottom: .8em; }
+  .sc-filter .q { color: #fff; }
+  .sc-filter .ph { color: var(--t-dim); }
+  .sc-group { color: var(--t-dim); font-weight: 700; margin-top: .6em; }
+  .sc-row { display: flex; gap: 1em; padding: 0 .4em; transition: opacity .3s, background .3s; }
+  .sc-row kbd { font-size: 1em; background: #22262f; color: var(--t-text); padding: 0 .5em; border: 0; border-radius: 0; box-shadow: none; min-width: 7.5em; }
+  .sc-row.sel { background: #00d2a6; color: #0f1115; font-weight: 700; }
+  .sc-row.sel kbd { background: transparent; color: #0f1115; }
+  .sc-row.hide { display: none; }
+
+  /* ---- Scroll stories ------------------------------------------------------
+     Features, the editor and the shortcuts each pin a terminal in the middle
+     of the screen at its full size. A big title above it changes with each
+     step, the step's part of the terminal lights up, a card floats beside it,
+     and a stepper below shows how far along you are. Wide screens only. */
+  section.story { position: relative; padding: 72px 24px; }
+  .story .pin { position: relative; }
+  .story-head { text-align: left; max-width: 1112px; margin: 0 auto 28px; }
+  .story-title { display: grid; margin: 0; font-size: clamp(30px, 3.8vw, 52px); line-height: 1.08; letter-spacing: -.025em; font-weight: 800; color: var(--slate); }
+  .story-title .t { grid-area: 1 / 1; }
+  /* Before the script runs (or without it), only each story's first title shows. */
+  body:not(.story-on) .story-title .t:not(:first-child) { display: none; }
+  .story-title .t .c { color: var(--c); }
+  .story .stage { position: relative; max-width: 1112px; margin: 0 auto; }
+  .stepper { display: none; }
+  .floaters { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 28px 36px; max-width: 1060px; margin: 44px auto 0; }
+  .float .num { font: 700 12px/1 var(--mono); color: var(--c); letter-spacing: .08em; }
+  .float h4 { margin: 8px 0 4px; font-size: 18px; color: var(--slate); }
+  .float p { margin: 0; font-size: 15px; color: var(--steel); line-height: 1.6; }
+  .float kbd { font-size: 12px; padding: 1px 5px; box-shadow: 0 1px 0 var(--hairline); vertical-align: 1px; }
+  .float .pulse { display: none; }
+
+  body.story-on section.story { height: var(--h); padding: 0; }
+  body.story-on .story .pin { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  body.story-on .story-head { width: var(--frame); max-width: none; margin: 0 0 22px; }
+  body.story-on .story-title { font-size: clamp(26px, 3vw, 42px); }
+  body.story-on .story-title .t { opacity: 0; transform: translateY(22px); transition: opacity .45s, transform .55s cubic-bezier(.2, .8, .2, 1); }
+  body.story-on .story-title .t.on { opacity: 1; transform: none; }
+  body.story-on .story-title .t.past { transform: translateY(-22px); }
+  /* Between two stories the pinned frames hand over with a wall of cards.
+     Each story after the first starts two screens early, so for one screen
+     both are pinned at once (plain sticky, no scripted scroll); halfway
+     through it ~60 cards showing the old story turn over, once, in a wave,
+     to show the new one. The first story starts under the hero, its terminal showing below
+     the hero text, and rides down into place as you scroll. Nothing in a
+     story is clickable, so the overlap never covers a link. */
+  /* The colour goes on the section on small screens, and on the pinned
+     frame when stories run: the sections overlap then, and the frames carry
+     their colour with them as they slide. */
+  section.story { background: rgb(var(--bg)); }
+  #features { --bg: var(--bg-features); } #editor { --bg: var(--bg-editor); } #keys { --bg: var(--bg-keys); }
+  body.story-on section.story { background: none; }
+  body.story-on .story .pin { background: rgb(var(--bg) / var(--bg-a, 1)); }
+  body.story-on section.story { pointer-events: none; }
+  body.story-on .story + .story { margin-top: -200vh; }
+  /* A story waiting for its turn, or done with it, stays pinned but hidden. */
+  body.story-on .story .pin.wait, body.story-on .story .pin.gone { visibility: hidden; }
+
+  /* The cards. Each face is a small canvas holding its own tile of a picture
+     of a whole story frame: the front the outgoing story as it was at the
+     swap, the back the incoming one as it will appear. Script draws the
+     pictures, the grid, the tiles and each card's delay. */
+  .flipper { position: fixed; inset: 0; z-index: 40; display: grid; perspective: 1600px; pointer-events: none; visibility: hidden; }
+  .flipper.run { visibility: visible; }
+  /* Edge to edge and square, so flat cards are exactly the screen under them:
+     they appear without a seam, turn once, and leave without one. Each
+     card's delay is --d. */
+  .flipper .card { position: relative; transform-style: preserve-3d; }
+  .flipper .card > i { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; }
+  .flipper .card > i > canvas { display: block; width: 100%; height: 100%; }
+  .flipper .card > .f { background: rgb(var(--from)); }
+  .flipper .card > .b { background: rgb(var(--to)); transform: rotateY(180deg); }
+  .flipper.over .card { transform: rotateY(180deg); transition: transform var(--turn, .6s) cubic-bezier(.45, 0, .2, 1); transition-delay: var(--d, 0s); }
+  .flipper.back.over .card { transform: rotateY(-180deg); }
+  body.story-on .story .stage { transform-origin: 50% 0; }
+  body.story-on .story .stage { width: var(--frame); margin: 0; }
+  body.story-on .floaters { display: block; position: absolute; inset: 0; margin: 0; max-width: none; pointer-events: none; z-index: 10; }
+  body.story-on .float { position: absolute; width: 290px; padding: 16px 18px; background: rgba(255, 255, 255, .95); backdrop-filter: blur(6px); border-radius: 14px;
+    box-shadow: 0 24px 50px -18px rgba(15, 17, 21, .45), 0 0 0 1px rgba(15, 17, 21, .06); border-top: 4px solid var(--c);
+    opacity: 0; transform: translateY(14px) scale(.97); transition: opacity .45s, transform .55s cubic-bezier(.2, .8, .2, 1.2); }
+  body.story-on .float.on { opacity: 1; transform: none; }
+  body.story-on .float h4 { display: none; }
+  body.story-on .float p { margin-top: 8px; }
+  body.story-on .float .pulse { display: block; position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--c); top: 16px; right: 16px; }
+  .float .pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--c); animation: ping 1.6s cubic-bezier(0, 0, .2, 1) infinite; }
+  @keyframes ping { 75%, 100% { transform: scale(2.6); opacity: 0; } }
+  .float::before { content: ""; position: absolute; width: 14px; height: 14px; background: #fff; transform: rotate(45deg); display: none; }
+  .float.pt-left::before { display: block; left: -7px; top: var(--ay, 50%); margin-top: -7px; box-shadow: -1px 1px 0 rgba(15, 17, 21, .06); }
+  .float.pt-right::before { display: block; right: -7px; top: var(--ay, 50%); margin-top: -7px; box-shadow: 1px -1px 0 rgba(15, 17, 21, .06); }
+  .float.pt-down::before { display: block; bottom: -7px; right: 60px; box-shadow: 1px 1px 0 rgba(15, 17, 21, .06); }
+
+  /* The terminal fills the width, so the stepper runs along the bottom under it. */
+  body.story-on .stepper { display: flex; flex-direction: row; position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); align-items: center; gap: 12px; padding: 9px 14px; background: rgba(255, 255, 255, .9); backdrop-filter: blur(6px); border-radius: 999px; box-shadow: 0 10px 30px -12px rgba(15, 17, 21, .35), 0 0 0 1px rgba(15, 17, 21, .06); font: 600 13px/1 var(--mono); color: var(--steel); }
+  .stepper .segs { display: flex; flex-direction: row; gap: 6px; }
+  .stepper .seg { width: 30px; height: 5px; border-radius: 3px; background: var(--canvas); overflow: hidden; position: relative; }
+  .stepper .seg i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--c); border-radius: 3px; }
+  .stepper .count { font-size: 11px; letter-spacing: .06em; min-width: 5ch; text-align: center; }
+  .stepper .mouse { width: 14px; height: 21px; border: 2px solid var(--steel); border-radius: 8px; position: relative; flex: none; }
+  .stepper .mouse::after { content: ""; position: absolute; left: 50%; top: 3px; width: 3px; height: 5px; margin-left: -1.5px; border-radius: 2px; background: var(--blue); animation: wheel 1.6s ease-in-out infinite; }
+  @keyframes wheel { 0% { transform: none; opacity: 1; } 70% { transform: translateY(6px); opacity: 0; } 100% { opacity: 0; } }
+
+  /* ---- Other sections ------------------------------------------------------- */
+  section { padding: 96px 0; scroll-margin-top: 68px; }
+  h2 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 14px; color: var(--slate); }
+  .kicker { font: 700 13px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--c, var(--blue)); margin-bottom: 14px; }
+  .sub { color: var(--steel); max-width: 640px; margin: 0 0 44px; font-size: 18px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 40px 48px; }
+  .item h3 { margin: 0 0 6px; font-size: 19px; color: var(--slate); }
+  .item p { margin: 0; color: var(--steel); font-size: 16px; }
+  .cols.how .item { border-left: 3px solid var(--c); padding-left: 20px; }
+  .cols.how code { color: var(--c); font-size: 14.5px; }
+  kbd { display: inline-block; font-size: 13px; line-height: 1; padding: 5px 8px; border-radius: 6px; background: #fff; color: var(--ink); border: 1px solid var(--hairline); box-shadow: 0 2px 0 var(--hairline); }
+  pre { background: var(--slate); color: #e9ebef; border-radius: 12px; padding: 18px 20px; overflow-x: auto; font-size: 14.5px; line-height: 1.7; margin: 14px 0 0; }
+  pre .c { color: #7c828c; }
+  pre .p { color: var(--blue-hi); user-select: none; }
+
+  /* ---- Download: black, two tabs, each with its whole process played out ---- */
+  #install { background: var(--night); color: var(--night-text); padding: 104px 0 96px; }
+  #install h2 { color: #fff; }
+  #install .sub { color: var(--night-dim); }
+  #install .sub a { color: var(--blue-hi); }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 6px; margin: 0 0 34px; background: var(--night-2); border: 1px solid var(--night-line); border-radius: 14px; }
+  .tab-btn { display: inline-flex; align-items: center; gap: 12px; padding: 10px 18px 10px 14px; font: 600 15px/1.25 var(--sans); text-align: left; color: var(--night-dim); background: none; border: 0; border-radius: 10px; cursor: pointer; transition: color .2s, background .2s, box-shadow .2s; }
+  .tab-btn small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: var(--night-faint); }
+  .tab-btn svg { width: 18px; height: 18px; flex: none; transition: color .2s; }
+  .tab-btn:hover { color: var(--night-text); }
+  .tab-btn[aria-selected="true"] { color: #fff; background: var(--night-3); box-shadow: inset 0 0 0 1px var(--night-line); }
+  .tab-btn[aria-selected="true"] svg { color: var(--c); }
+  .tab-btn:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 2px; }
+  .pane { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 52px; align-items: center; }
+  .pane[hidden] { display: none; }
+  .pane.enter .how, .pane.enter .demo { animation: paneIn .5s cubic-bezier(.2, .8, .2, 1) both; }
+  .pane.enter .demo { animation-delay: .06s; }
+  @keyframes paneIn { from { opacity: 0; transform: translateY(12px); } }
+
+  /* The steps, lit up as the animation beside them reaches each one. */
+  .steps-list { list-style: none; margin: 0 0 28px; padding: 0; counter-reset: s; }
+  .steps-list li { position: relative; padding: 10px 0 14px 48px; color: var(--night-dim); font-size: 15.5px; line-height: 1.55; counter-increment: s; transition: color .3s; }
+  .steps-list li::before { content: counter(s); position: absolute; left: 0; top: 8px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%;
+    font: 700 13px/1 var(--mono); color: var(--night-dim); background: var(--night-2); box-shadow: inset 0 0 0 1px var(--night-line); transition: color .3s, background .3s, box-shadow .3s; }
+  .steps-list li:not(:last-child)::after { content: ""; position: absolute; left: 15px; top: 42px; bottom: -6px; width: 1px; background: var(--night-line); }
+  .steps-list li b { color: var(--night-text); font-weight: 600; }
+  .steps-list li.now { color: #d5d9df; }
+  .steps-list li.now::before { color: var(--night); background: var(--c); box-shadow: 0 0 0 5px color-mix(in srgb, var(--c) 22%, transparent); }
+  .steps-list li.done::before { content: "✓"; color: var(--c); }
+  .steps-list code, .duet-note code { background: var(--night-3); color: var(--night-text); padding: 1px 6px; border-radius: 5px; font-size: 13.5px; }
+  #install pre { background: var(--night-2); border: 1px solid var(--night-line); margin: 0; }
+  .duet-note { margin-top: 64px; padding-top: 22px; border-top: 1px solid var(--night-line); color: var(--night-dim); }
+  .duet-note b { color: var(--night-text); }
+
+  /* The scenes: a little desktop, sized in em so it scales with the page. */
+  .demo { position: relative; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 14px; font: clamp(7.5px, .82vw, 11px)/1.4 var(--sans); user-select: none;
+    background: radial-gradient(120% 95% at 18% 8%, #1f3f86 0%, #10204a 42%, #070b17 100%); box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .9), 0 0 0 1px var(--night-line); }
+  .demo .win { position: absolute; overflow: hidden; border-radius: .55em; background: #f4f5f7; color: #1f2329;
+    box-shadow: 0 1.6em 3.2em -1em rgba(0, 0, 0, .65), 0 0 0 1px rgba(255, 255, 255, .07);
+    opacity: 0; transform: translateY(.8em) scale(.96); transition: opacity .35s, transform .45s cubic-bezier(.2, .8, .2, 1); }
+  .demo .win.show { opacity: 1; transform: none; }
+  .demo .win.front { z-index: 3; }
+  .demo .wbar { display: flex; align-items: center; justify-content: space-between; height: 2.5em; padding: 0 1em; background: #e4e6ea; color: #4b5059; font-size: .95em; }
+  .demo .wbar.dark { background: #1b1d22; color: #aab0b8; }
+  .demo .wtab { display: inline-flex; align-items: center; gap: .5em; font-weight: 600; }
+  .demo .wtab img { width: 1.2em; height: 1.2em; }
+  .demo .wctl { letter-spacing: .05em; opacity: .7; }
+  .demo .browser { left: 5%; top: 6%; width: 68%; height: 74%; }
+  .demo .addr { display: flex; gap: .8em; align-items: center; margin: .6em .9em; padding: .35em .9em; border-radius: 1em; background: #fff; color: #6b7280; box-shadow: inset 0 0 0 1px #e1e3e8; }
+  .demo .page { display: flex; flex-direction: column; align-items: center; gap: .9em; padding: 2.4em 0 0; }
+  .demo .plogo { display: flex; align-items: center; gap: .6em; font-size: 1.6em; }
+  .demo .plogo img { width: 1.4em; height: 1.4em; }
+  .demo .pline { width: 46%; height: .6em; border-radius: .3em; background: #e1e3e8; }
+  .demo .pline.short { width: 30%; }
+  .demo .dlbtn { margin-top: .9em; padding: .75em 1.6em; border-radius: .5em; background: #2f6fed; color: #fff; font-weight: 700; transition: transform .15s, filter .15s; }
+  .demo .flyout { position: absolute; right: 1em; top: 5.6em; width: 46%; padding: .9em 1em 1em; border-radius: .6em; background: #fff; box-shadow: 0 1em 2.4em -.6em rgba(0, 0, 0, .35), 0 0 0 1px #e1e3e8;
+    opacity: 0; transform: translateY(-.5em); transition: opacity .3s, transform .35s cubic-bezier(.2, .8, .2, 1); }
+  .demo .flyout.show { opacity: 1; transform: none; }
+  .demo .fhead { font-weight: 700; margin-bottom: .7em; }
+  .demo .frow { display: flex; gap: .7em; align-items: center; }
+  .demo .frow small { display: block; color: #6b7280; }
+  .demo .ficon { width: 2em; height: 2.4em; border-radius: .25em; background: linear-gradient(#2f6fed, #8b5cf6); flex: none; }
+  .demo .fbar { height: .35em; margin: .7em 0 .5em; border-radius: .2em; background: #e5e7eb; overflow: hidden; }
+  .demo .fbar i { display: block; height: 100%; width: 0; background: #2f6fed; }
+  .demo .flink { color: #2f6fed; font-weight: 600; opacity: 0; transition: opacity .3s; }
+  .demo .flink.show { opacity: 1; }
+  .demo .explorer { left: 16%; top: 12%; width: 66%; height: 64%; }
+  .demo .xbody { display: grid; grid-template-columns: 26% 1fr; height: calc(100% - 2.5em); }
+  .demo .xside { display: flex; flex-direction: column; gap: .2em; padding: .8em .6em; background: #eceef1; color: #4b5059; }
+  .demo .xside span { padding: .3em .6em; border-radius: .3em; }
+  .demo .xside .on { background: #dbe4f7; color: #1f2329; font-weight: 600; }
+  .demo .xmain { padding: .6em .8em; }
+  .demo .xrow { display: grid; grid-template-columns: 1.6fr 1fr .7fr; gap: .6em; padding: .45em .6em; border-radius: .3em; transition: background .2s, box-shadow .2s; }
+  .demo .xrow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .demo .xhead { color: #6b7280; font-size: .9em; border-bottom: 1px solid #e1e3e8; border-radius: 0; margin-bottom: .3em; }
+  .demo .xrow.dim { color: #8a9099; }
+  .demo .xrow.sel { background: #cfdcf8; box-shadow: inset 0 0 0 1px #9db8ef; }
+  .demo .xico { display: inline-block; width: 1em; height: 1.2em; margin-right: .6em; vertical-align: -.2em; border-radius: .15em; background: #c9ced6; }
+  .demo .xico.app { background: linear-gradient(#2f6fed, #8b5cf6); }
+  .demo .smart { left: 24%; top: 14%; width: 52%; height: 66%; display: flex; flex-direction: column; justify-content: space-between; background: #0b5cad; color: #fff; border-radius: .3em; }
+  .demo .sbody { padding: 1.8em 2em 0; }
+  .demo .stitle { font-size: 1.9em; font-weight: 300; line-height: 1.15; margin-bottom: .8em; }
+  .demo .sbody p { margin: 0 0 1em; color: #dbe8f7; }
+  .demo .slink { text-decoration: underline; font-weight: 600; }
+  .demo .sdetails { display: grid; grid-template-columns: auto 1fr; gap: .25em 1.4em; margin-top: 1.1em; color: #dbe8f7; opacity: 0; transition: opacity .3s; }
+  .demo .sdetails b { color: #fff; font-weight: 600; }
+  .demo .smart.more .sdetails { opacity: 1; }
+  .demo .sbtns { display: flex; justify-content: flex-end; gap: .7em; padding: 1em 1.4em; background: #0a4f95; }
+  .demo .sbtn { padding: .55em 1.4em; border: 1px solid #9ec2ea; border-radius: .2em; }
+  .demo .sbtn.run { visibility: hidden; }
+  .demo .smart.more .sbtn.run { visibility: visible; }
+  .demo .cmd { left: 3%; top: 4%; width: 94%; height: 82%; background: #0c0c0c; color: #cbd2d9; }
+  .demo .cmd.full { left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; }
+  .demo .cmdico { font: 700 .9em/1 var(--mono); color: #cbd2d9; background: #2a2e38; padding: .15em .35em; border-radius: .2em; }
+  .demo .cmdtext { padding: 1em 1.2em; font: 1.12em/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
+  .demo .cmdtext .dim { color: #7d838c; }
+  .demo .cmdtext .ok { color: #5fd39a; }
+  .demo .caret { display: inline-block; width: .6em; height: 1.1em; vertical-align: -.2em; background: #cbd2d9; animation: blink 1s steps(1) infinite; }
+  .demo .taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 2.8em; display: flex; justify-content: center; align-items: center; gap: .7em; background: rgba(8, 12, 22, .72); backdrop-filter: blur(8px); border-top: 1px solid rgba(255, 255, 255, .06); z-index: 5; }
+  .demo .taskbar i { width: 1.7em; height: 1.7em; border-radius: .4em; background: rgba(255, 255, 255, .16); position: relative; }
+  .demo .taskbar i.lit::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: -.45em; height: .2em; border-radius: .1em; background: #7aa7ff; }
+  .demo .taskbar .tb-browser { background: linear-gradient(135deg, #3d8bff, #1fae55); }
+  .demo .taskbar .tb-files { background: linear-gradient(#f3c14a, #e8a33d); }
+  .demo .taskbar .tb-cmd { background: #1b1d22; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+  /* The pointer glides between targets and dips when it clicks. */
+  .demo .ptr { position: absolute; left: 88%; top: 80%; width: 1.5em; z-index: 9; transition: left .75s cubic-bezier(.55, 0, .2, 1), top .75s cubic-bezier(.55, 0, .2, 1); filter: drop-shadow(0 .15em .25em rgba(0, 0, 0, .5)); }
+  .demo .ptr svg { display: block; width: 100%; transition: transform .12s; }
+  .demo .ptr.down svg { transform: scale(.82); }
+  .demo .ptr::before { content: ""; position: absolute; left: -.9em; top: -.9em; width: 1.8em; height: 1.8em; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .9); opacity: 0; transform: scale(.3); }
+  .demo .ptr.down::before { animation: clickRing .45s ease-out; }
+  @keyframes clickRing { 0% { opacity: .9; transform: scale(.3); } 100% { opacity: 0; transform: scale(1.4); } }
+  .demo .pressed { transform: scale(.95); filter: brightness(1.1); }
+
+  .demo-wrap { position: relative; min-width: 0; }
+  .demo-play { position: absolute; left: 12px; bottom: 12px; z-index: 12; display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px 7px 11px;
+    font: 600 12.5px/1 var(--sans); color: #fff; background: rgba(0, 0, 0, .6); border: 1px solid rgba(255, 255, 255, .2); border-radius: 999px; cursor: pointer;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: background .2s, border-color .2s; }
+  .demo-play:hover { background: rgba(0, 0, 0, .8); border-color: rgba(255, 255, 255, .4); }
+  .demo-play:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 2px; }
+  .demo-play svg { width: 11px; height: 11px; fill: currentColor; }
+  .demo-play .i-play, .demo-play[aria-pressed="true"] .i-pause { display: none; }
+  .demo-play[aria-pressed="true"] .i-play { display: inline; }
+
+  /* Foreman itself, small: what both processes end on. */
+  .demo .ft { display: none; flex-direction: column; gap: .5em; height: calc(100% - 2.5em); padding: .8em 1em; font: .98em/1.45 var(--mono); color: #cbd2d9; }
+  .demo .cmd.tui .ft { display: flex; animation: paneIn .35s ease both; }
+  .demo .cmd.tui .cmdtext { display: none; }
+  .demo .ft .hd { display: flex; justify-content: space-between; }
+  .demo .ft .b { color: #4d8bf8; font-weight: 700; }
+  .demo .ft .a { color: #4d8bf8; font-weight: 700; }
+  .demo .ft .dim { color: #5c6068; }
+  .demo .ft .tabsr span { padding: 0 .5em; }
+  .demo .ft .tabsr .on { background: #4d8bf8; color: #0c0c0c; font-weight: 700; }
+  .demo .ft .bodyr { flex: 1; display: grid; grid-template-columns: 1fr 34%; gap: .6em; min-height: 0; }
+  .demo .ft .box { border: 1px solid #4d8bf8; padding: .6em .8em; min-height: 0; overflow: hidden; }
+  .demo .ft .box.side { border-color: #2a2e38; }
+  .demo .ft .inp { border: 1px solid #4d8bf8; padding: .4em .8em; }
+  .demo .ft .chip { padding: 0 .4em; margin-left: .4em; background: #2a2e38; }
+  .demo .ft .chip.plan { background: #8b5cf6; color: #0c0c0c; }
+  .demo .ft .stat { display: flex; justify-content: space-between; color: #5c6068; }
+  .demo .ft kbd { font: inherit; color: #cbd2d9; background: #22262f; padding: 0 .35em; border: 0; box-shadow: none; border-radius: 0; }
+  .demo .ft .meter { display: inline-block; width: 6em; height: .7em; vertical-align: middle; background: repeating-linear-gradient(90deg, #2a2e38 0 .4em, transparent .4em .55em); position: relative; }
+  .demo .ft .meter i { position: absolute; inset: 0 auto 0 0; background: #4d8bf8; }
+
+
+  footer { padding: 40px 0 56px; background: var(--night); color: var(--night-dim); font-size: 14px; border-top: 1px solid var(--night-line); }
+  footer a { color: #fff; }
+  footer a:hover { text-decoration: underline; }
+  footer .wrap { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  footer img { width: 22px; height: 22px; }
+
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .8, .2, 1); }
+  .reveal.in { opacity: 1; transform: none; }
+  .cols .reveal:nth-child(2) { transition-delay: .08s; } .cols .reveal:nth-child(3) { transition-delay: .16s; }
+
+  @media (max-width: 960px) {
+    .t-body { grid-template-columns: 1fr 1fr; }
+    .t-body .side, .ed-body .side { display: none; }
+    .ed-body { grid-template-columns: 1fr; }
+    .pane { grid-template-columns: 1fr; gap: 36px; }
+  }
+  @media (max-width: 860px) {
+    nav .links a.hide-sm { display: none; }
+    .hero-text { padding: 110px 24px 90px; }
+    .hero-grid { grid-template-columns: 1fr; gap: 28px; }
+    section { padding: 68px 0; }
+    section.story { padding: 56px 16px; }
+  }
+  @media (max-width: 640px) {
+    .term { font-size: 10px; }
+    .t-body { grid-template-columns: 1fr; height: 24em; }
+    .box.editor, .t-head .r, .tab.back { display: none; }
+    .sc-modal { width: 92%; margin-left: -46%; }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 0 16px; }
+    nav .links { gap: 14px; }
+    body { font-size: 16px; }
+    .lead { font-size: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Loaded without blocking the page: until it arrives the text uses the fallbacks in --sans. -->
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&display=swap" rel="stylesheet"></noscript>
+</head>
+<body>
+<div class="progress" id="progress" aria-hidden="true"></div>
+
+<nav id="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.png" alt="">Foreman</a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#editor" class="hide-sm">Editor</a>
+      <a href="#keys" class="hide-sm">Shortcuts</a>
+      <a href="#install">Download</a>
+      <a href="https://github.com/iamsinyagepr/foreman" class="hide-sm">Source</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="hero-bg" id="hero-bg" aria-hidden="true"><canvas id="field"></canvas></div>
+  <div class="wrap hero-text" id="hero-text">
+    <div class="hero-grid" id="hero-grid">
+      <div>
+        <h1>Run your Claude Code agents <span class="grad">side by side.</span></h1>
+        <p class="lead">Every Claude Code session in one terminal: tabs, live panes, a code editor and your plan limits in view.</p>
+      </div>
+      <div class="hero-install">
+        <div class="ctas">
+          <a class="btn primary" href="#install"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>Download for Windows</a>
+        </div>
+        <div class="or">or</div>
+<pre><span class="c">:: in Command Prompt, with Go 1.25+</span>
+<span class="p">&gt; </span>git clone https://github.com/iamsinyagepr/foreman
+<span class="p">&gt; </span>cd foreman &amp;&amp; go install .
+<span class="p">&gt; </span>foreman</pre>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ===================== Features ===================== -->
+<section class="story" id="features" data-story="features">
+  <div class="pin">
+    <div class="story-head">
+      <div class="kicker" style="--c:var(--blue)">Features</div>
+      <h2 class="story-title">
+        <span class="t">Everything your agents are doing, <span class="c" style="--c:var(--blue)">on one screen.</span></span>
+        <span class="t"><span class="c" style="--c:var(--blue)">Tabs</span> and live panes</span>
+        <span class="t"><span class="c" style="--c:var(--violet)">Progress</span> you can see</span>
+        <span class="t"><span class="c" style="--c:var(--amber)">Usage</span> as your plan sees it</span>
+        <span class="t">A real <span class="c" style="--c:var(--orange)">code editor</span></span>
+        <span class="t"><span class="c" style="--c:var(--green)">Model and permissions</span> per agent</span>
+        <span class="t">At home in <span class="c" style="--c:var(--teal)">Command Prompt</span></span>
+      </h2>
+    </div>
+    <div class="stage">
+      <div class="term" id="t-term">
+        <div class="bar"><img src="icon.png" alt="">foreman<button type="button" class="t-pause" id="t-pause" aria-pressed="false"><svg viewBox="0 0 12 12" aria-hidden="true"><path class="i-pause" d="M3 2h2v8H3zM7 2h2v8H7z"/><path class="i-play" d="M3.5 2v8l6-4z"/></svg><span>Pause</span></button><span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div>
+        <div class="t-screen" role="img" aria-label="Foreman at work: an agent posts a plan, reads and writes files while the editor beside it fills in a new Duet page, checks it, and finishes, with its plan ticking off in the sidebar.">
+          <div class="t-head"><span class="logo">♦ foreman</span><span class="r"><span id="t-running"></span>5h <b id="t-5h">31%</b> │ week <b id="t-wk">14%</b></span></div>
+          <div class="t-tabs">
+            <span class="tab on">► 1 <span id="t-tab1-icon">○</span> storefront <span id="t-tab1-plan"></span></span>
+            <span class="tab file">2 ≡ stores.duet</span>
+            <span class="tab back">3 ○ backend</span>
+            <span style="color:var(--t-dim)">+ new</span>
+          </div>
+          <div class="t-body" id="t-bodyarea">
+            <div class="box focus">
+              <span class="ttl" style="color:var(--t-blue);font-weight:700">► 1 storefront</span>
+              <div class="log" id="t-log"></div>
+              <span class="ft" id="t-foot"><span class="chip">opus</span> <span class="chip mode">acceptEdits</span></span>
+            </div>
+            <div class="box editor" id="t-editorbox">
+              <span class="ttl" style="color:#d97757">≡ 2 stores.duet <span style="color:var(--t-dim)">pages/</span></span>
+              <div class="code" id="t-code"></div>
+              <span class="ft" id="t-cursor">Ln 1, Col 1 · Duet</span>
+            </div>
+            <div class="side">
+              <div class="box stagebox focus">
+                <span class="ttl" style="color:var(--t-blue);font-weight:700">► 1 storefront</span>
+                <div><span class="lbl">stage</span><span>Building</span> <span>●●●</span><span style="color:var(--t-dim)">○○</span></div>
+                <div><span class="lbl">status</span><span id="t-status">○ idle</span></div>
+                <div><span class="lbl">model</span>opus</div>
+              </div>
+              <div class="box" id="t-limbox">
+                <span class="ttl" style="color:#fff;font-weight:700">Limits</span>
+                <div><span class="lbl">5h</span><span class="meter"><i id="t-m5" style="width:31%"></i></span> <b id="t-5h2" style="color:var(--t-blue)">31%</b></div>
+                <div><span class="lbl">week</span><span class="meter"><i id="t-mw" style="width:14%"></i></span> <b id="t-wk2" style="color:var(--t-blue)">14%</b></div>
+                <div style="color:var(--t-dim)"><span class="lbl">tab</span>5h <span id="t-tab5">0%</span> · week <span id="t-tabw">0%</span></div>
+              </div>
+              <div class="box" style="flex:1" id="t-planbox">
+                <span class="ttl" style="color:#fff;font-weight:700">Plan <span style="color:var(--t-dim)" id="t-plan-n"></span></span>
+                <div class="pbar"><i id="t-pbar"></i></div>
+                <div class="plan" id="t-plan"><div style="color:var(--t-dim)">No plan yet.</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="t-input" id="t-inputbox">
+            <span class="ttl">» message 1 storefront <span class="chip">opus</span> <span class="chip mode">acceptEdits</span></span>
+            <span class="typed" id="t-typed"></span><span class="caret"></span><span class="ph" id="t-ph">Message storefront · enter to send</span>
+          </div>
+          <div class="t-status"><span id="t-ctrlhint"><kbd>ctrl</kbd> all shortcuts</span><span id="t-hint"><kbd>enter</kbd> send</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="floaters">
+      <div class="float" style="--c:var(--blue)" data-focus="t-bodyarea"><span class="pulse"></span><div class="num">01 · PANES</div><h4>Tabs and live panes</h4><p>Show one to four agents at once. Every pane keeps streaming while you type in another, and each agent gets its own colour.</p></div>
+      <div class="float" style="--c:var(--violet)" data-focus="t-planbox"><span class="pulse"></span><div class="num">02 · PROGRESS</div><h4>Progress you can see</h4><p>Agents post a checklist plan, and steps tick off as they're done. Move work from Backlog to Done, and see every agent on one board.</p></div>
+      <div class="float" style="--c:var(--amber)" data-focus="t-limbox"><span class="pulse"></span><div class="num">03 · USAGE</div><h4>Usage as your plan sees it</h4><p>Your 5-hour and weekly limits as percentages with reset times, plus how much of each every agent used.</p></div>
+      <div class="float" style="--c:var(--orange)" data-focus="t-editorbox"><span class="pulse"></span><div class="num">04 · EDITOR</div><h4>A real code editor</h4><p>Files open next to the agents changing them, with completion, errors, folding, formatting and 14 themes.</p></div>
+      <div class="float" style="--c:var(--green)" data-focus="t-inputbox"><span class="pulse"></span><div class="num">05 · CONTROL</div><h4>Model and permissions per agent</h4><p>Pick Opus, Sonnet or Haiku for each agent, and cycle its permissions (default, accept edits, plan or bypass) with <kbd>shift</kbd>+<kbd>tab</kbd>.</p></div>
+      <div class="float" style="--c:var(--teal)" data-focus="t-ctrlhint"><span class="pulse"></span><div class="num">06 · ANY TERMINAL</div><h4>At home in Command Prompt</h4><p>Works in the plain Windows console as well as modern terminals. Tap <kbd>ctrl</kbd> for every shortcut.</p></div>
+    </div>
+    <div class="stepper" aria-hidden="true"><span class="mouse"></span><div class="segs"></div><span class="count"></span></div>
+  </div>
+</section>
+
+<!-- ===================== Editor ===================== -->
+<section class="story" id="editor" data-story="editor">
+  <div class="pin">
+    <div class="story-head">
+      <div class="kicker" style="--c:var(--orange)">Editor</div>
+      <h2 class="story-title">
+        <span class="t">Edit <span class="c" style="--c:var(--orange)">beside the agents.</span></span>
+        <span class="t"><span class="c" style="--c:var(--blue)">Completion</span> as you type</span>
+        <span class="t"><span class="c" style="--c:#e5484d">Errors</span> before you save</span>
+        <span class="t"><span class="c" style="--c:var(--violet)">Fold</span> any block</span>
+        <span class="t"><span class="c" style="--c:var(--green)">Format</span> in one keystroke</span>
+        <span class="t">Fourteen <span class="c" style="--c:var(--amber)">colour themes</span></span>
+      </h2>
+    </div>
+    <div class="stage">
+      <div class="term ed" id="ed-term" role="img" aria-label="The editor in Foreman: a Duet page with completion, an error marked as you type, a folded block, formatting and a change of theme.">
+        <div class="bar"><img src="icon.png" alt="">foreman<span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div>
+        <div class="t-screen" aria-hidden="true">
+          <div class="t-head"><span class="logo">♦ foreman</span><span class="r">5h <b>33%</b> │ week <b>15%</b></span></div>
+          <div class="t-tabs">
+            <span class="tab">1 ○ storefront</span>
+            <span class="tab file on">► 2 ≡ stores.duet</span>
+            <span style="color:var(--t-dim)">+ new</span>
+          </div>
+          <div class="ed-body">
+            <div class="box ed-pane" id="e-pane" style="border-color:#d97757">
+              <span class="ttl" style="color:#d97757;font-weight:700;background:var(--e-bg)">► ≡ 2 stores.duet <span style="color:var(--t-dim)">pages/</span></span>
+              <div class="ecode" id="e-code"></div>
+              <div class="popup" id="e-popup"></div>
+              <span class="ft" id="e-foot" style="background:var(--e-bg)">Ln 9, Col 7 · Duet</span>
+            </div>
+            <div class="side">
+              <div class="box" style="border-color:#d97757">
+                <span class="ttl" style="color:#d97757;font-weight:700">≡ 2 stores.duet</span>
+                <div><span class="lbl">file</span>pages/stores.duet</div>
+                <div><span class="lbl">lang</span>Duet</div>
+                <div><span class="lbl">lsp</span><span style="color:var(--t-teal)">duet ready</span></div>
+                <div><span class="lbl">theme</span><span id="e-themename">Upskale</span></div>
+              </div>
+              <div class="box" style="flex:1" id="e-problems">
+                <span class="ttl" style="color:#fff;font-weight:700">Problems <span style="color:var(--t-dim)" id="e-probn"></span></span>
+                <div class="probs" id="e-probs"><div class="okp">√ no problems</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="t-input" id="e-msgbox" style="border-color:#d97757">
+            <span class="ttl" style="color:#d97757">≡ editing stores.duet <span class="chip">Duet</span> <span class="chip warn" id="e-mod" style="display:none">modified</span></span>
+            <span id="e-msg" style="color:var(--t-dim)">Type to edit. Completions pop up as you type: ↑↓ choose, tab or enter accepts.</span>
+          </div>
+          <div class="t-status"><span><kbd>ctrl</kbd> all shortcuts</span><span id="e-keyhint"><kbd>ctrl+s</kbd> save</span><span><kbd>alt+f</kbd> format</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="floaters">
+      <div class="float" style="--c:var(--blue)" data-focus="e-popup"><span class="pulse"></span><div class="num">01 · COMPLETION</div><h4>Completion as you type</h4><p>From the language's own server: Duet, Go, TypeScript and JavaScript, Dart and Python. Other files complete from their own words.</p></div>
+      <div class="float" style="--c:#e5484d" data-focus="e-problems"><span class="pulse"></span><div class="num">02 · ERRORS</div><h4>Errors before you save</h4><p>Mistakes are underlined as you type, marked beside the line number and listed under Problems.</p></div>
+      <div class="float" style="--c:var(--violet)" data-focus="e-code"><span class="pulse"></span><div class="num">03 · FOLDING</div><h4>Fold any block</h4><p><kbd>ctrl</kbd>+<kbd>b</kbd> folds the block you're in, <kbd>F9</kbd> folds them all, or click the arrow beside a line number.</p></div>
+      <div class="float" style="--c:var(--green)" data-focus="e-msgbox"><span class="pulse"></span><div class="num">04 · FORMAT</div><h4>Format in one keystroke</h4><p><kbd>alt</kbd>+<kbd>f</kbd> tidies the whole file with the language's formatter, and one undo puts it back.</p></div>
+      <div class="float" style="--c:var(--amber)" data-focus="e-pane"><span class="pulse"></span><div class="num">05 · THEMES</div><h4>Fourteen colour themes</h4><p>Dracula, Nord, Tokyo Night, Gruvbox, One Dark, Catppuccin and more. <kbd>F12</kbd> previews each one.</p></div>
+    </div>
+    <div class="stepper" aria-hidden="true"><span class="mouse"></span><div class="segs"></div><span class="count"></span></div>
+  </div>
+</section>
+
+<!-- ===================== Shortcuts ===================== -->
+<section class="story" id="keys" data-story="keys">
+  <div class="pin">
+    <div class="story-head">
+      <div class="kicker" style="--c:var(--violet)">Shortcuts</div>
+      <h2 class="story-title">
+        <span class="t">Tap <span class="c" style="--c:var(--violet)">ctrl</span> for everything else.</span>
+        <span class="t">One tap shows <span class="c" style="--c:var(--violet)">every shortcut</span></span>
+        <span class="t">Type to <span class="c" style="--c:var(--blue)">filter</span></span>
+        <span class="t">A new agent with <span class="c" style="--c:var(--green)">ctrl+n</span></span>
+        <span class="t"><span class="c" style="--c:var(--amber)">One to four</span> panes</span>
+        <span class="t">Open <span class="c" style="--c:var(--orange)">any file</span></span>
+        <span class="t">Stop a turn with <span class="c" style="--c:#e5484d">esc</span></span>
+      </h2>
+    </div>
+    <div class="stage">
+      <div class="term" id="sc-term" role="img" aria-label="The Shortcuts list in Foreman, opened by tapping Ctrl, filtering as you type and picking out keys.">
+        <div class="bar"><img src="icon.png" alt="">foreman<span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div>
+        <div class="t-screen" aria-hidden="true">
+          <div class="sc-back">
+            <div class="t-head"><span class="logo">♦ foreman</span><span class="r">5h <b>33%</b> │ week <b>15%</b></span></div>
+            <div class="t-tabs"><span class="tab on">► 1 ○ storefront</span><span class="tab file">2 ≡ stores.duet</span><span class="tab back">3 ○ backend</span></div>
+            <div class="t-body"><div class="box focus"></div><div class="box"></div><div class="side"><div class="box" style="flex:1"></div><div class="box" style="flex:1"></div></div></div>
+            <div class="t-input"><span class="ttl">» message 1 storefront</span></div>
+            <div class="t-status"><span><kbd>ctrl</kbd> all shortcuts</span></div>
+          </div>
+          <div class="sc-modal" id="s-modal">
+            <span class="ttl">Shortcuts</span>
+            <div class="sc-filter" id="s-filter">» <span class="q" id="s-q"></span><span class="caret">&nbsp;</span><span class="ph" id="s-ph"> type to filter · or press the shortcut you want</span></div>
+            <div class="sc-group" data-g="agent">THIS AGENT</div>
+            <div class="sc-row" data-k="enter new line message send"><kbd>enter</kbd>send the message</div>
+            <div class="sc-row" id="s-esc" data-k="esc stop turn"><kbd>esc</kbd>stop the running turn</div>
+            <div class="sc-row" data-k="ctrl+e model"><kbd>ctrl+e</kbd>pick the model</div>
+            <div class="sc-group" data-g="panes">TABS AND PANES</div>
+            <div class="sc-row" id="s-n" data-k="ctrl+n new agent"><kbd>ctrl+n</kbd>new agent</div>
+            <div class="sc-row" id="s-f" data-k="ctrl+f open file"><kbd>ctrl+f</kbd>open a file</div>
+            <div class="sc-row" id="s-g" data-k="ctrl+g number of panes"><kbd>ctrl+g</kbd>number of panes (1–4)</div>
+            <div class="sc-row" id="s-l" data-k="ctrl+l next pane"><kbd>ctrl+l</kbd>next pane</div>
+            <div class="sc-row" data-k="ctrl+t show the next tab in this pane"><kbd>ctrl+t</kbd>show the next tab in this pane</div>
+            <div class="sc-group" data-g="views">VIEWS</div>
+            <div class="sc-row" data-k="ctrl+o board"><kbd>ctrl+o</kbd>board of every agent</div>
+            <div class="sc-row" data-k="ctrl+u usage"><kbd>ctrl+u</kbd>usage and plan limits</div>
+            <span class="ft">↑↓ scroll · enter run · or press the key · esc close</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="floaters">
+      <div class="float" style="--c:var(--violet)" data-focus="s-modal"><span class="pulse"></span><div class="num">01 · CTRL</div><h4>One tap shows every shortcut</h4><p>Tap <kbd>ctrl</kbd> on its own (or <kbd>F1</kbd>) and every key for what you're focused on appears. The screen stays uncluttered.</p></div>
+      <div class="float" style="--c:var(--blue)" data-focus="s-filter"><span class="pulse"></span><div class="num">02 · FILTER</div><h4>Type to filter</h4><p>Start typing and the list narrows, then press enter to run the one you want.</p></div>
+      <div class="float" style="--c:var(--green)" data-focus="s-n"><span class="pulse"></span><div class="num">03 · NEW AGENT</div><h4>A new agent with ctrl+n</h4><p>Name it, point it at a folder, pick a model and permissions, and give it a first task.</p></div>
+      <div class="float" style="--c:var(--amber)" data-focus="s-g"><span class="pulse"></span><div class="num">04 · PANES</div><h4>One to four panes</h4><p><kbd>ctrl</kbd>+<kbd>g</kbd> splits the screen, <kbd>ctrl</kbd>+<kbd>l</kbd> moves between panes, and every pane keeps streaming.</p></div>
+      <div class="float" style="--c:var(--orange)" data-focus="s-f"><span class="pulse"></span><div class="num">05 · FILES</div><h4>Open any file</h4><p>Find it by part of its name; it opens beside the agent that's working on it.</p></div>
+      <div class="float" style="--c:#e5484d" data-focus="s-esc"><span class="pulse"></span><div class="num">06 · STOP</div><h4>Stop a turn with esc</h4><p>The running turn stops straight away, and the conversation carries on from there next time.</p></div>
+    </div>
+    <div class="stepper" aria-hidden="true"><span class="mouse"></span><div class="segs"></div><span class="count"></span></div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="kicker reveal" style="--c:var(--teal)">How it works</div>
+    <h2 class="reveal">Claude Code underneath, nothing in between.</h2>
+    <p class="sub reveal">Foreman drives the Claude Code you already have installed and signed in. Your conversations go to Claude exactly as they would from Claude Code itself.</p>
+    <div class="cols how">
+      <div class="item reveal" style="--c:var(--blue)"><h3>One process per turn</h3><p>Each message runs <code>claude -p --resume</code> in the tab's folder and reads its event stream. <kbd>esc</kbd> stops it at once, and the session carries on next time.</p></div>
+      <div class="item reveal" style="--c:var(--violet)"><h3>Permissions up front</h3><p>Agents run headless, so each tab's permission mode decides what tools it may use. Anything it isn't allowed shows in the transcript.</p></div>
+      <div class="item reveal" style="--c:var(--orange)"><h3>Saved as you go</h3><p>Tabs, transcripts, layout and a usage log live in <code>~/.foreman</code>. Close the window and pick up where you left off.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="kicker reveal" style="--c:var(--green)">Download</div>
+    <h2 class="reveal">Get started in a minute.</h2>
+    <p class="sub reveal">Foreman needs <a href="https://claude.com/claude-code">Claude Code</a> installed and signed in on the same computer. Made and tested on Windows.</p>
+
+    <div class="tabs reveal" role="tablist" aria-label="Ways to install Foreman">
+      <button type="button" class="tab-btn" role="tab" id="tab-exe" aria-controls="pane-exe" aria-selected="true" style="--c:var(--blue-hi)">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>
+        <span>Download the .exe<small>Windows 10 or 11, 64-bit</small></span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tab-src" aria-controls="pane-src" aria-selected="false" tabindex="-1" style="--c:var(--violet)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7 5 5-5 5M12 18h7"/></svg>
+        <span>Build in Command Prompt<small>With Go 1.25 or newer</small></span>
+      </button>
+    </div>
+
+    <!-- The .exe: download, open, past SmartScreen, Foreman. -->
+    <div class="pane" id="pane-exe" role="tabpanel" aria-labelledby="tab-exe" style="--c:var(--blue-hi)">
+      <div class="how">
+        <ol class="steps-list">
+          <li><b>Download foreman.exe.</b> One program, nothing to install.</li>
+          <li><b>Open it</b> from your Downloads folder, or move it to a folder on your PATH first.</li>
+          <li><b>Get past SmartScreen</b> the first time. Foreman isn't code-signed yet, so choose <b>More info</b>, then <b>Run anyway</b>.</li>
+          <li><b>Foreman opens</b> in the folder it's in. From a terminal, run <code>foreman</code> in your project instead.</li>
+        </ol>
+        <a class="btn primary" href="https://github.com/iamsinyagepr/foreman/releases/latest/download/foreman-windows-amd64.exe"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>Download foreman.exe</a>
+      </div>
+      <div class="demo" id="demo-exe" aria-hidden="true">
+        <div class="win browser" data-w="browser">
+          <div class="wbar"><span class="wtab">Foreman · Releases</span><span class="wctl">—&nbsp;&nbsp;▢&nbsp;&nbsp;✕</span></div>
+          <div class="addr"><span>↻</span><span class="url">github.com/…/foreman/releases/latest</span></div>
+          <div class="page">
+            <div class="plogo"><img src="icon.png" alt=""><b>Foreman</b></div>
+            <div class="pline"></div><div class="pline short"></div>
+            <span class="dlbtn" data-t="dl">⬇ foreman.exe</span>
+          </div>
+          <div class="flyout" data-w="flyout">
+            <div class="fhead">Downloads</div>
+            <div class="frow"><span class="ficon"></span><span><b>foreman.exe</b><small data-t="dlsize">0 of 11.0 MB</small></span></div>
+            <div class="fbar"><i data-t="dlbar"></i></div>
+            <span class="flink" data-t="open">Open file</span>
+          </div>
+        </div>
+        <div class="win explorer" data-w="explorer">
+          <div class="wbar"><span class="wtab">📁 Downloads</span><span class="wctl">—&nbsp;&nbsp;▢&nbsp;&nbsp;✕</span></div>
+          <div class="xbody">
+            <div class="xside"><span>Home</span><span>Desktop</span><span class="on">Downloads</span><span>Documents</span><span>Pictures</span></div>
+            <div class="xmain">
+              <div class="xrow xhead"><span>Name</span><span>Type</span><span>Size</span></div>
+              <div class="xrow" data-t="exe"><span><i class="xico app"></i>foreman.exe</span><span>Application</span><span>11,248 KB</span></div>
+              <div class="xrow dim"><span><i class="xico"></i>notes.txt</span><span>Text Document</span><span>2 KB</span></div>
+              <div class="xrow dim"><span><i class="xico"></i>invoice-0412.pdf</span><span>PDF Document</span><span>88 KB</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="win smart" data-w="smart">
+          <div class="sbody">
+            <div class="stitle">Windows protected your PC</div>
+            <p>SmartScreen stopped an unrecognised app from starting. Running this app might put your PC at risk.</p>
+            <span class="slink" data-t="more">More info</span>
+            <div class="sdetails"><span>App:</span><b>foreman.exe</b><span>Publisher:</span><b>Unknown publisher</b></div>
+          </div>
+          <div class="sbtns"><span class="sbtn run" data-t="run">Run anyway</span><span class="sbtn">Don't run</span></div>
+        </div>
+        <div class="win cmd" data-w="cmd">
+          <div class="wbar dark"><span class="wtab"><img src="icon.png" alt="">C:\Users\you\Downloads\foreman.exe</span><span class="wctl">—&nbsp;&nbsp;▢&nbsp;&nbsp;✕</span></div>
+          <div class="ft" data-tui></div>
+        </div>
+        <div class="taskbar"><i></i><i></i><i class="tb-browser"></i><i class="tb-files"></i><i class="tb-cmd"></i></div>
+        <div class="ptr" data-ptr><svg viewBox="0 0 16 22" aria-hidden="true"><path d="M1 1v17l4.5-4.2 3 6.8 2.6-1.2-3-6.6H14z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg></div>
+      </div>
+    </div>
+
+    <!-- From source: clone, build, run. -->
+    <div class="pane" id="pane-src" role="tabpanel" aria-labelledby="tab-src" style="--c:var(--violet)" hidden>
+      <div class="how">
+        <ol class="steps-list">
+          <li><b>Clone it.</b> <code>git clone https://github.com/iamsinyagepr/foreman</code></li>
+          <li><b>Build it.</b> <code>cd foreman &amp;&amp; go install .</code> puts <code>foreman</code> in Go's bin folder, on your PATH. The same code builds for macOS and Linux.</li>
+          <li><b>Run it in your project.</b> <code>foreman</code>, or <code>foreman -open src/app.ts</code> to open a file too.</li>
+        </ol>
+<pre><span class="p">&gt; </span>git clone https://github.com/iamsinyagepr/foreman
+<span class="p">&gt; </span>cd foreman &amp;&amp; go install .
+<span class="p">&gt; </span>cd ..\my-project
+<span class="p">&gt; </span>foreman</pre>
+      </div>
+      <div class="demo" id="demo-src" aria-hidden="true">
+        <div class="win cmd show full" data-w="cmd">
+          <div class="wbar dark"><span class="wtab"><span class="cmdico">&gt;_</span><span data-t="title">Command Prompt</span></span><span class="wctl">—&nbsp;&nbsp;▢&nbsp;&nbsp;✕</span></div>
+          <div class="cmdtext" data-t="lines"></div>
+          <div class="ft" data-tui></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="duet-note reveal"><b>Using Duet?</b> <code>duet code</code> opens your project here, and the Code and Claude buttons in <code>duet dev</code> hand files straight to it.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <img src="icon.png" alt="">
+    <span>Foreman</span>
+    <span>&middot;</span>
+    <span>Made by <a href="https://upskalelabs.dev">Upskale Labs</a></span>
+    <span>&middot;</span>
+    <span>Developer: <a href="https://sinyagepr.me" rel="author">sinyagepr.me</a></span>
+    <span>&middot;</span>
+    <span>Not affiliated with Anthropic. Claude and Claude Code are Anthropic's.</span>
+  </div>
+</footer>
+
+<script>
+// Shared bits: Duet highlighting (the app's Upskale theme), reveals, progress.
+const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+function duet(line) {
+  return esc(line)
+    .replace(/("[^"]*")/g, (m) => m.replace(/(\$\{[^}]*\})/g, "\u0001$1\u0002"))
+    .replace(/("[^"]*")/g, '<span class="k-str">$1</span>')
+    .replace(/\u0001/g, '<span class="k-int">').replace(/\u0002/g, "</span>")
+    .replace(/\b([a-z][A-Za-z]*)(?=:)/g, '<span class="k-key">$1</span>')
+    .replace(/\b([A-Z][A-Za-z]*)(?=\()/g, '<span class="k-fn">$1</span>')
+    .replace(/\b([A-Z][A-Za-z]*)(?=\.)/g, '<span class="k-ty">$1</span>')
+    .replace(/(\.)([a-z][A-Za-z]*)\b(?![^<]*<\/span>)/g, '$1<span class="k-mem">$2</span>')
+    .replace(/([()\[\],])/g, '<span class="k-p">$1</span>');
+}
+const PAGE = [
+  'Page(name: "Stores", route: Route(path: "/stores"))',
+  "",
+  "State(",
+  '  city: String(default: ""),',
+  ")",
+  "",
+  "Build(",
+  "  Column(gap: Space.md, children: [",
+  '    Search(value: state.city, hint: "Search by city"),',
+  "    For(each: Tenant.stores(city: state.city), item:",
+  "      Card(",
+  "        title: item.name,",
+  '        subtitle: "${item.address} · ${item.hours}",',
+  "      ),",
+  "    ),",
+  "  ])",
+  ")",
+];
+(() => {
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+  }, { threshold: 0.15 });
+  document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+  const bar = document.getElementById("progress");
+  const paint = () => {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
+  };
+  addEventListener("scroll", paint, { passive: true });
+  addEventListener("resize", paint);
+  paint();
+})();
+</script>
+
+<script>
+// ---- The hero's background: a field of dots that ripples on its own and
+// swells into colour around the pointer (or a slowly wandering point when the
+// pointer isn't over it). Paused while off screen.
+(() => {
+  const canvas = document.getElementById("field");
+  const hero = document.querySelector(".hero");
+  const ctx = canvas.getContext("2d");
+  const colors = [[47, 111, 237], [139, 92, 246], [217, 119, 87], [232, 163, 61], [0, 176, 139], [31, 174, 85]];
+  const GAP = 26;
+  let w = 0, h = 0, running = false, visible = true, mouse = null;
+  function size() {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    w = innerWidth; h = innerHeight; // the field is fixed to the screen
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  hero.addEventListener("pointermove", (e) => {
+    mouse = { x: e.clientX, y: e.clientY, at: performance.now() };
+  });
+  hero.addEventListener("pointerleave", () => { mouse = null; });
+  function draw(now) {
+    const t = now / 1000;
+    ctx.clearRect(0, 0, w, h);
+    let fx, fy;
+    if (mouse && now - mouse.at < 4000) { fx = mouse.x; fy = mouse.y; }
+    else { fx = w * (0.5 + 0.32 * Math.sin(t * 0.23)); fy = h * (0.45 + 0.25 * Math.sin(t * 0.31 + 1.3)); }
+    const reach = Math.max(180, Math.min(w, h) * 0.32);
+    for (let y = GAP / 2; y < h; y += GAP) {
+      for (let x = GAP / 2; x < w; x += GAP) {
+        const dx = x - fx, dy = y - fy, d = Math.hypot(dx, dy);
+        const near = Math.max(0, 1 - d / reach);
+        const wave = Math.sin(t * 1.4 + x * 0.018 + y * 0.012) * 0.5 + 0.5;
+        const push = near * 10;
+        const px = x + (d ? (dx / d) * push : 0), py = y + (d ? (dy / d) * push : 0);
+        const r = 0.9 + wave * 0.6 + near * near * 3.4;
+        const c = colors[Math.floor(((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI)) * colors.length + t * 0.2) % colors.length];
+        ctx.fillStyle = near > 0.02 ? `rgba(${c[0]},${c[1]},${c[2]},${0.14 + wave * 0.08 + near * 0.7})` : `rgba(170,176,186,${0.16 + wave * 0.1})`;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (running) requestAnimationFrame(draw);
+  }
+  function start() { if (!running && visible && !document.hidden) { running = true; requestAnimationFrame(draw); } }
+  size();
+  addEventListener("resize", size);
+  if (REDUCE) { draw(0); return; }
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? start() : (running = false); }).observe(hero);
+  document.addEventListener("visibilitychange", () => (document.hidden ? (running = false) : start()));
+  start();
+})();
+</script>
+
+<script>
+// ---- The features terminal: a session that plays on a loop -----------------
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const log = $("t-log"), code = $("t-code"), plan = $("t-plan");
+  // The loop's clock stops while paused: sleep() only counts unpaused time,
+  // and the running timer skips the paused stretch.
+  let paused = false, pausedAt = 0;
+  const tickMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function sleep(ms) { while (ms > 0) { const t = Math.min(ms, 50); await tickMs(t); if (!paused) ms -= t; } }
+  // It starts paused on a finished session; the first Play starts the loop.
+  const pauseBtn = $("t-pause"), term = $("t-term");
+  let begun = false;
+  function setPaused(p) {
+    paused = p;
+    term.classList.toggle("paused", p);
+    pauseBtn.setAttribute("aria-pressed", String(p));
+    pauseBtn.querySelector("span").textContent = p ? "Play" : "Pause";
+  }
+  pauseBtn.addEventListener("click", () => {
+    if (!begun) { begun = true; setPaused(false); run(); return; }
+    if (!paused) pausedAt = Date.now(); else started += Date.now() - pausedAt;
+    setPaused(!paused);
+  });
+  const steps = ["Read the existing pages", "Add pages/stores.duet", "Show each store as a card", "Check it with duet check"];
+  function add(cls, html) {
+    const d = document.createElement("div");
+    d.className = cls; d.innerHTML = html; log.appendChild(d);
+    while (log.children.length > 40) log.firstChild.remove();
+  }
+  function setPlan(done) {
+    plan.innerHTML = steps.map((s, i) => i < done ? `<div class="d">√ ${s}</div>` : i === done ? `<div class="a">► ${s}</div>` : `<div>○ ${s}</div>`).join("");
+    $("t-pbar").style.width = (done / steps.length) * 100 + "%";
+    $("t-plan-n").textContent = `${done}/${steps.length}`;
+    $("t-tab1-plan").textContent = `${done}/${steps.length}`;
+  }
+  function setLimits(h5, wk, tab5, tabw) {
+    for (const [id, v] of [["t-5h", h5], ["t-5h2", h5], ["t-wk", wk], ["t-wk2", wk]]) $(id).textContent = v + "%";
+    $("t-m5").style.width = h5 + "%"; $("t-mw").style.width = wk + "%";
+    $("t-tab5").textContent = tab5 + "%"; $("t-tabw").textContent = tabw + "%";
+  }
+  function codeLines(n, caretLine) {
+    code.innerHTML = PAGE.slice(0, n).map((l, i) =>
+      `<div${i === caretLine ? ' class="now"' : ""}><span class="n">${i + 1}</span><span>${duet(l)}${i === caretLine ? '<span class="caret">&nbsp;</span>' : ""}</span></div>`).join("");
+    $("t-cursor").textContent = `Ln ${Math.max(1, n)}, Col ${(PAGE[n - 1] || "").length + 1} · Duet`;
+  }
+  const frames = ["|", "/", "-", "\\"];
+  let spinning = false, spinAt = 0, started = 0, activity = "";
+  setInterval(() => {
+    if (!spinning || paused) return;
+    const f = frames[spinAt++ % frames.length];
+    const secs = String(Math.floor((Date.now() - started) / 1000)).padStart(2, "0");
+    $("t-tab1-icon").textContent = f;
+    $("t-status").innerHTML = `<span class="spin">${f} running</span> <span style="color:var(--t-dim)">0:${secs}</span>`;
+    $("t-foot").innerHTML = `<span class="spin">${f} working 0:${secs}</span>  ${esc(activity)}`;
+    $("t-running").innerHTML = `<span class="spin">${f} 1 running</span>   `;
+  }, 120);
+  function work(on, what = "") {
+    activity = what;
+    if (on && !spinning) { spinning = true; started = Date.now(); }
+    if (!on) {
+      spinning = false;
+      $("t-tab1-icon").textContent = "○"; $("t-status").textContent = "○ idle";
+      $("t-foot").innerHTML = '<span class="chip">opus</span> <span class="chip mode">acceptEdits</span>';
+      $("t-running").textContent = "";
+    }
+  }
+  async function type(el, text, ms) {
+    for (let i = 1; i <= text.length; i++) { el.textContent = text.slice(0, i); await sleep(ms + Math.random() * ms); }
+  }
+  function finalState() {
+    add("you", "Add a stores page with a search box");
+    add("ai", 'Plan:\n<span class="ok">√</span> Read the existing pages\n<span class="ok">√</span> Add pages/stores.duet\n<span class="ok">√</span> Show each store as a card\n<span class="ok">√</span> Check it with duet check');
+    add("tool", "  <b>► Bash</b>  duet check");
+    add("res", "└ 0 problems in 6 files");
+    add("done", "  ── <b>√ done</b> · 38s · 5h +2% · week +1% ──");
+    codeLines(PAGE.length, -1); setPlan(4); setLimits(33, 15, 2, 1);
+  }
+  async function run() {
+    for (;;) {
+      log.innerHTML = ""; code.innerHTML = "";
+      plan.innerHTML = '<div style="color:var(--t-dim)">No plan yet.</div>';
+      $("t-pbar").style.width = "0"; $("t-plan-n").textContent = ""; $("t-tab1-plan").textContent = "";
+      setLimits(31, 14, 0, 0); codeLines(0, -1); $("t-cursor").textContent = "Ln 1, Col 1 · Duet";
+      await sleep(900);
+      const typed = $("t-typed"), ph = $("t-ph");
+      ph.style.display = "none";
+      await type(typed, "Add a stores page with a search box", 38);
+      await sleep(450);
+      typed.textContent = ""; ph.style.display = "";
+      add("you", "Add a stores page with a search box");
+      $("t-hint").innerHTML = "<kbd>esc</kbd> stop &nbsp; <kbd>enter</kbd> queue a message";
+      work(true, "thinking");
+      await sleep(1300);
+      add("ai", "Plan:\n○ Read the existing pages\n○ Add pages/stores.duet\n○ Show each store as a card\n○ Check it with duet check");
+      setPlan(0);
+      await sleep(900);
+      work(true, "Read pages/home.duet");
+      add("tool", "  <b>► Read</b>  pages/home.duet");
+      await sleep(700);
+      add("res", "└ Page(  (+38 lines)");
+      setPlan(1);
+      await sleep(700);
+      work(true, "Write pages/stores.duet");
+      add("tool", "  <b>► Write</b>  pages/stores.duet");
+      for (let n = 1; n <= PAGE.length; n++) {
+        codeLines(n, n - 1);
+        await sleep(PAGE[n - 1] ? 150 + PAGE[n - 1].length * 7 : 90);
+        if (n === 8) setPlan(2);
+      }
+      codeLines(PAGE.length, -1);
+      add("res", "└ File created successfully at: pages/stores.duet");
+      setLimits(32, 14, 1, 0);
+      await sleep(600);
+      add("ai", 'Each store is a <span class="hl">Card</span> with its name, address and hours. The search box filters <span class="hl">Tenant.stores</span> by <b>city</b> as you type.');
+      setPlan(3);
+      await sleep(1200);
+      work(true, "Bash duet check");
+      add("tool", "  <b>► Bash</b>  duet check");
+      await sleep(1100);
+      add("res", "└ 0 problems in 6 files");
+      setPlan(4); setLimits(33, 15, 2, 1);
+      await sleep(500);
+      add("done", `  ── <b>√ done</b> · ${Math.round((Date.now() - started) / 1000)}s · 5h +2% · week +1% ──`);
+      work(false);
+      $("t-hint").innerHTML = "<kbd>enter</kbd> send";
+      await sleep(5200);
+    }
+  }
+  finalState();
+  if (REDUCE) pauseBtn.hidden = true;
+  else setPaused(true);
+})();
+</script>
+
+<script>
+// ---- The editor terminal: what each step of its story shows ----------------
+const EditorDemo = (() => {
+  const $ = (id) => document.getElementById(id);
+  const term = $("ed-term"), codeEl = $("e-code"), popup = $("e-popup");
+  const THEMES = [["", "Upskale"], ["th-dracula", "Dracula"], ["th-nord", "Nord"], ["th-tokyo", "Tokyo Night"], ["th-gruvbox", "Gruvbox"]];
+  let timer = 0;
+  // The page as it is mid-way through being written, for completion.
+  const typing = PAGE.slice(0, 9).concat(["    Te"]).concat(PAGE.slice(9));
+  const messy = PAGE.map((l, i) => i === 8 ? 'Search(value:state.city,hint:"Search by city"),' : i === 11 ? "      title:item.name," : l);
+  const broken = PAGE.map((l, i) => i === 8 ? '    Serch(value: state.city, hint: "Search by city"),' : l);
+  const foldable = (lines, i) => /[(\[]$/.test(lines[i]) && i + 1 < lines.length;
+
+  // Draws lines; opts: caret [line, col], err line, fold start, now line.
+  function draw(lines, o = {}) {
+    let out = "", i = 0;
+    while (i < lines.length) {
+      const folded = o.fold === i;
+      const mark = folded ? "►" : foldable(lines, i) ? "▼" : " ";
+      let text = duet(lines[i]);
+      if (o.err === i) text = text.replace(/Serch/, '<span class="err">Serch</span>');
+      if (o.caret && o.caret[0] === i) text += '<span class="caret">&nbsp;</span>';
+      if (folded) text += `<span class="tag"> … ${o.foldLen} lines </span><span class="k-p"> )</span>`;
+      out += `<div class="${o.now === i ? "now" : ""}"><span class="n">${i + 1}</span><span class="g ${folded ? "fold" : ""}">${mark}</span><span class="d">${o.err === i ? "●" : ""}</span><span>${text}</span></div>`;
+      i = folded ? i + o.foldLen + 1 : i + 1;
+    }
+    codeEl.innerHTML = out;
+  }
+  function problems(list) {
+    $("e-probs").innerHTML = list.length ? list.map((p) => `<div>${p}</div>`).join("") : '<div class="okp">√ no problems</div>';
+    $("e-probn").textContent = list.length ? String(list.length) : "";
+  }
+  function setTheme(k) {
+    THEMES.forEach(([c]) => c && term.classList.remove(c));
+    if (THEMES[k][0]) term.classList.add(THEMES[k][0]);
+    $("e-themename").textContent = THEMES[k][1];
+  }
+  function reset() {
+    clearInterval(timer); clearTimeout(timer);
+    popup.classList.remove("on");
+    setTheme(0); problems([]);
+    $("e-mod").style.display = "none";
+    $("e-msg").textContent = "Type to edit. Completions pop up as you type: ↑↓ choose, tab or enter accepts.";
+  }
+  function step(i) {
+    reset();
+    switch (i) {
+      case 0: { // completion
+        draw(typing, { caret: [9, 6], now: 9 });
+        popup.innerHTML = [["Text", "Content"], ["TextField", "Forms"], ["TextRole", "tokens"], ["TextAlign", "tokens"], ["TextOverflow", "tokens"]]
+          .map(([l, d], k) => `<div class="${k === 0 ? "sel" : ""}"><span>${l}</span><span>${d}</span></div>`).join("");
+        // Under the word being typed: past the gutter (4.6em) and the four-space indent.
+        const line = codeEl.children[9], em = parseFloat(getComputedStyle(term).fontSize);
+        popup.style.left = codeEl.offsetLeft + (4.6 + 4 * 0.6) * em + "px";
+        popup.style.top = codeEl.offsetTop + (line ? line.offsetTop + line.offsetHeight : 0) + "px";
+        popup.classList.add("on");
+        $("e-mod").style.display = "";
+        $("e-foot").textContent = "Ln 10, Col 7 · Duet · modified";
+        break;
+      }
+      case 1: // errors
+        draw(broken, { err: 8, now: 8 });
+        problems(["9:5 Unsupported constructor: Serch", "9:5 Did you mean Search?"]);
+        $("e-msg").innerHTML = '<span style="color:#e5484d;font-weight:700">line 9:</span> <span style="color:var(--t-text)">Unsupported constructor or function: Serch</span>';
+        $("e-mod").style.display = "";
+        $("e-foot").innerHTML = 'Ln 9, Col 5 · Duet · <span style="color:#e5484d">× 1</span>';
+        break;
+      case 2: // folding
+        draw(PAGE, { now: 6 });
+        timer = setTimeout(() => { draw(PAGE, { fold: 6, foldLen: 9, now: 6 }); $("e-msg").textContent = "Folded Build( … 9 lines ) · ctrl+b unfolds"; }, 700);
+        $("e-foot").textContent = "Ln 7, Col 1 · Duet";
+        break;
+      case 3: // formatting
+        draw(messy, { now: 8 });
+        $("e-mod").style.display = "";
+        $("e-msg").innerHTML = '<span style="color:var(--t-dim)">alt+f …</span>';
+        timer = setTimeout(() => {
+          draw(PAGE, { now: 8 });
+          $("e-msg").innerHTML = '<span style="color:var(--t-teal)">formatted with duet</span>';
+        }, 1100);
+        $("e-foot").textContent = "Ln 9, Col 1 · Duet";
+        break;
+      case 4: { // themes
+        draw(PAGE, { now: 8 });
+        let k = 0;
+        timer = setInterval(() => { k = (k + 1) % THEMES.length; setTheme(k); }, 1300);
+        $("e-msg").textContent = "F12: pick a theme. Each row previews it.";
+        break;
+      }
+      default:
+        draw(PAGE, { now: 8 });
+        $("e-foot").textContent = "Ln 9, Col 7 · Duet";
+    }
+  }
+  step(-1);
+  return { step };
+})();
+
+// ---- The shortcuts terminal ---------------------------------------------------
+const KeysDemo = (() => {
+  const $ = (id) => document.getElementById(id);
+  const modal = $("s-modal"), q = $("s-q"), ph = $("s-ph");
+  const rows = [...modal.querySelectorAll(".sc-row")], groups = [...modal.querySelectorAll(".sc-group")];
+  let timer = 0;
+  function filter(text) {
+    q.textContent = text; ph.style.display = text ? "none" : "";
+    rows.forEach((r) => r.classList.toggle("hide", !!text && !r.dataset.k.includes(text)));
+    groups.forEach((g) => {
+      let n = g.nextElementSibling, any = false;
+      while (n && n.classList.contains("sc-row")) { any = any || !n.classList.contains("hide"); n = n.nextElementSibling; }
+      g.style.display = any ? "" : "none";
+    });
+  }
+  function select(id) { rows.forEach((r) => r.classList.toggle("sel", !!id && r.id === id)); }
+  function step(i) {
+    clearInterval(timer);
+    modal.classList.toggle("on", i >= 0);
+    filter("");
+    select("");
+    if (i === 0) rows[0].classList.add("sel");
+    if (i === 1) {
+      let n = 0; const word = "pane";
+      timer = setInterval(() => { n = Math.min(word.length, n + 1); filter(word.slice(0, n)); if (n === word.length) { clearInterval(timer); select("s-g"); } }, 260);
+    }
+    if (i === 2) select("s-n");
+    if (i === 3) select("s-g");
+    if (i === 4) select("s-f");
+    if (i === 5) select("s-esc");
+  }
+  step(-1);
+  return { step };
+})();
+</script>
+
+<script>
+// ---- Parallax hero and the scroll stories -----------------------------------
+// Each .story pins its terminal in the middle of the screen at full size. As
+// you scroll, the big title above it changes, the step's part of the terminal
+// lights up, a card floats beside it, and the stepper fills. Narrow screens
+// and reduced motion show each terminal with its steps listed below instead.
+(() => {
+  const heroText = document.getElementById("hero-text"), heroBg = document.getElementById("hero-bg"), field = document.getElementById("field");
+  const FEATURES_BG = getComputedStyle(document.documentElement).getPropertyValue("--bg-features").trim().split(/\s+/).map(Number);
+  const LEAD = 0.35, STEP = 0.8, TAIL = 0.4; // in screen heights of scrolling
+  const hooks = { editor: EditorDemo.step, keys: KeysDemo.step };
+  const stories = [...document.querySelectorAll(".story")].map((sec) => {
+    const floats = [...sec.querySelectorAll(".float")];
+    const segs = sec.querySelector(".segs");
+    segs.innerHTML = floats.map((f) => `<span class="seg" style="--c:${getComputedStyle(f).getPropertyValue("--c")}"><i></i></span>`).join("");
+    return {
+      sec, floats, pin: sec.querySelector(".pin"), term: sec.querySelector(".term"),
+      titles: [...sec.querySelectorAll(".story-title .t")], fills: [...segs.querySelectorAll("i")],
+      count: sec.querySelector(".count"), mouse: sec.querySelector(".mouse"),
+      hook: hooks[sec.dataset.story], current: -2,
+      stage: sec.querySelector(".stage"), head: sec.querySelector(".story-head"), stepper: sec.querySelector(".stepper"),
+      // Hand over sideways only where this story touches another one.
+      slideIn: !!sec.previousElementSibling?.matches(".story"),
+      slideOut: !!sec.nextElementSibling?.matches(".story"),
+      pre: 0, post: 0, dy0: 0, // screens before the steps / after them; see setup()
+    };
+  });
+  const hero = document.querySelector(".hero"), heroGrid = document.getElementById("hero-grid");
+  const ease = (p) => p * p * (3 - 2 * p);
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  // How many screens a story stays pinned for.
+  const span = (st) => st.pre + LEAD + STEP * st.floats.length + TAIL + st.post;
+
+  // The first story's opening: its terminal starts below the hero text,
+  // at its full width, and rides down with the page into its pinned place
+  // while the title and stepper fade in.
+  function intro(st, d) {
+    const q = clamp(d / st.pre), e = ease(q);
+    st.stage.style.transform = q < 1 ? `translateY(${(1 - e) * st.dy0}px)` : "";
+    st.head.style.opacity = st.stepper.style.opacity = q < 1 ? String(clamp(q * 2 - 1)) : "";
+    // Its own background stays clear while the hero's (fixed, shading into
+    // the same colour) shows through, so the hero text is never covered.
+    if (q < 1) st.pin.style.setProperty("--bg-a", "0"); else st.pin.style.removeProperty("--bg-a");
+  }
+  let enabled = false, queued = false;
+
+  function place(st, i) {
+    const f = st.floats[i];
+    const target = document.getElementById(f.dataset.focus).getBoundingClientRect();
+    const box = st.pin.getBoundingClientRect(), term = st.term.getBoundingClientRect();
+    const W = f.offsetWidth, H = f.offsetHeight, gap = 22, vw = box.width;
+    const r = { l: target.left - box.left, t: target.top - box.top, w: target.width, h: target.height };
+    const tl = term.left - box.left, tt = term.top - box.top;
+    let x, y, side = "";
+    if (r.w > term.width * 0.55 && r.h < H * 1.3) { x = r.l + r.w - W - 24; y = r.t - H - gap; side = "pt-down"; }
+    else if (r.w > term.width * 0.55) { x = r.l + r.w - W - 24; y = r.t + 28; }
+    else if (r.l + r.w + gap + W < vw - 12 && r.l + r.w / 2 > tl + term.width / 2) { x = r.l + r.w + gap; side = "pt-left"; }
+    else if (r.l - gap - W > 12) { x = r.l - gap - W; side = "pt-right"; }
+    else { x = r.l + r.w + gap; side = "pt-left"; if (x + W > vw - 12) { x = r.l - gap - W; side = "pt-right"; } }
+    if (y === undefined) y = r.t + r.h / 2 - H / 2;
+    x = Math.max(12, Math.min(vw - W - 12, x));
+    y = Math.max(tt - 10, Math.min(box.height - H - 64, y)); // clear of the stepper along the bottom
+    f.style.left = x + "px"; f.style.top = y + "px";
+    f.classList.remove("pt-left", "pt-right", "pt-down");
+    if (side) f.classList.add(side);
+    if (side === "pt-left" || side === "pt-right") f.style.setProperty("--ay", Math.max(18, Math.min(H - 18, r.t + r.h / 2 - y)) + "px");
+  }
+
+  function show(st, i) {
+    if (i === st.current) return;
+    const prev = st.current;
+    st.current = i;
+    st.titles.forEach((t, k) => { t.classList.toggle("on", k === i + 1); t.classList.toggle("past", k < i + 1); });
+    st.sec.querySelectorAll(".spot").forEach((e) => { e.classList.remove("spot"); e.style.removeProperty("--spot"); });
+    st.floats.forEach((f, k) => f.classList.toggle("on", k === i));
+    if (st.hook) st.hook(i);
+    if (i >= 0) {
+      const f = st.floats[i], el = document.getElementById(f.dataset.focus);
+      el.style.setProperty("--spot", getComputedStyle(f).getPropertyValue("--c"));
+      el.classList.add("spot");
+      // Wait a frame for the hook's changes (a popup, a modal) to lay out.
+      requestAnimationFrame(() => { if (st.current === i) { place(st, i); travel(st, prev, i); } });
+    }
+  }
+
+  // Step to step, the info card travels: the new card starts where the old
+  // one was and glides to its own place while the old one flies along with
+  // it and fades, so it reads as one card moving and changing its words.
+  // The first card of a story still rises into place on its own.
+  const TRAVEL = "transform .62s cubic-bezier(.65, 0, .25, 1), opacity .38s ease";
+  let trip = 0;
+  function travel(st, prev, i) {
+    const to = st.floats[i], from = prev >= 0 ? st.floats[prev] : null;
+    for (const f of st.floats) {
+      if (f !== to && f !== from) { f.style.transition = f.style.transform = f.style.opacity = ""; delete f.dataset.trip; }
+    }
+    if (!from) { to.style.transition = to.style.transform = to.style.opacity = ""; delete to.dataset.trip; return; }
+    const dx = parseFloat(from.style.left) - parseFloat(to.style.left);
+    const dy = parseFloat(from.style.top) - parseFloat(to.style.top);
+    if (!isFinite(dx) || !isFinite(dy)) return;
+    const id = String(++trip);
+    // The new card jumps to the old one's place, unseen, then sets off.
+    to.dataset.trip = id;
+    to.style.transition = "none";
+    to.style.transform = `translate(${dx}px, ${dy}px)`;
+    to.style.opacity = "0";
+    void to.offsetWidth;
+    to.style.transition = TRAVEL;
+    to.style.transform = to.style.opacity = ""; // to .on: in place, shown
+    // The old card goes the same way, fading as the new one appears.
+    from.dataset.trip = id;
+    from.style.transition = TRAVEL;
+    from.style.transform = `translate(${-dx}px, ${-dy}px)`;
+    from.style.opacity = "0";
+    setTimeout(() => {
+      if (from.dataset.trip !== id || st.current === prev) return; // it's moving again
+      from.style.transition = "none"; // back to its resting place unseen
+      from.style.transform = from.style.opacity = "";
+      void from.offsetWidth;
+      from.style.transition = "";
+      delete from.dataset.trip;
+    }, 700);
+  }
+
+  function tick() {
+    queued = false;
+    const y = scrollY, vh = innerHeight;
+    // The hero's background stays put while its content scrolls: it shades
+    // from black into the Features colour, under the hero text, as its dots
+    // fade away; past the hero it's hidden behind the Features frame.
+    const heroH = heroText.parentElement.offsetHeight;
+    const f = Math.min(1, y / (heroH * 0.85));
+    heroBg.style.backgroundColor = `rgb(${FEATURES_BG.map((v) => Math.round(v * f)).join(",")})`;
+    field.style.opacity = String(1 - f);
+    heroBg.style.visibility = y < heroH ? "" : "hidden";
+    if (!enabled) return;
+    for (const st of stories) {
+      const d = (y - st.sec.offsetTop) / vh, L = span(st);
+      // Hand over to the next story halfway through the screen they share.
+      st.want = { wait: st.slideIn && d < 0.5, gone: st.slideOut && d > L - 0.5, inView: d > -0.05 && d < L + 0.05 };
+      if (st.pre && !st.slideIn) intro(st, d);
+      if (d < -1.2 || d > L + 1) continue;
+      const into = d - st.pre - LEAD;
+      st.fills.forEach((s, k) => { s.style.width = Math.min(1, Math.max(0, (into - k * STEP) / STEP)) * 100 + "%"; });
+      const i = into < 0 ? -1 : Math.min(st.floats.length - 1, Math.floor(into / STEP));
+      st.mouse.style.display = i < 0 ? "" : "none";
+      st.count.textContent = i < 0 ? "scroll" : `${i + 1} / ${st.floats.length}`;
+      show(st, i);
+    }
+  }
+
+  function setup() {
+    enabled = !REDUCE && innerWidth >= 1000;
+    document.body.classList.toggle("story-on", enabled);
+    // Pin only if the title and the full-size terminal fit the window;
+    // otherwise show the normal layout rather than squeeze the terminal.
+    if (enabled && stories.some((st) => st.sec.querySelector(".story-head").offsetHeight + st.sec.querySelector(".stage").offsetHeight + 110 > innerHeight)) {
+      enabled = false;
+      document.body.classList.remove("story-on");
+    }
+    const vh = innerHeight;
+    stories.forEach((st, k) => {
+      // A story that takes over from another spends its first screen on the
+      // handover, and one that hands over spends its last. The first story
+      // starts at the top of the page, under the hero, and spends the
+      // hero's height on its opening.
+      const first = enabled && k === 0 && !st.slideIn;
+      st.pre = !enabled ? 0 : st.slideIn ? 1 : first ? hero.offsetHeight / vh : 0;
+      st.post = enabled && st.slideOut ? 1 : 0;
+      st.sec.style.marginTop = first ? -hero.offsetHeight + "px" : "";
+      st.sec.style.scrollMarginTop = st.pre ? -st.pre * vh + "px" : ""; // nav links land after the opening
+      st.sec.style.setProperty("--h", (span(st) * 100 + 100) + "vh");
+      st.pin.classList.remove("wait", "gone");
+      st.want = null; // tick() works out which story shows, once stories run
+      st.stage.style.transform = st.head.style.opacity = st.stepper.style.opacity = "";
+      st.pin.style.removeProperty("--bg-a");
+      if (first) {
+        // Where the terminal sits at the top of the page: below the hero's
+        // text and install box, with at least a good slice of it on screen.
+        const below = hero.offsetTop + heroText.offsetTop + heroGrid.offsetTop + heroGrid.offsetHeight + 56 - st.sec.offsetTop;
+        st.dy0 = Math.max(0, Math.min(vh - 220, below) - st.stage.offsetTop);
+      }
+    });
+    for (const st of stories) {
+      st.current = -2;
+      if (enabled) show(st, -1);
+      else {
+        st.titles.forEach((t, k) => t.classList.toggle("on", k === 0));
+        st.titles.forEach((t, k) => (t.style.display = k === 0 ? "" : "none"));
+        if (st.hook) st.hook(st.sec.dataset.story === "keys" ? 0 : -1);
+      }
+      if (enabled) st.titles.forEach((t) => (t.style.display = ""));
+    }
+    tick();
+  }
+
+  // ---- The wall of cards between two stories ----
+  // The stories' "wait"/"gone" classes say which one shows. A change between
+  // two stories that are both on screen runs the cards: they flip in over the
+  // old story in its colour (a wave from the side you're heading to), the
+  // classes change while it's covered, then the cards flip over to the new
+  // story's colour and fall away. Any other change just applies.
+  const flipper = document.createElement("div");
+  flipper.className = "flipper";
+  flipper.setAttribute("aria-hidden", "true");
+  document.body.appendChild(flipper);
+  const STAGGER = 0.4, TURN = 0.6; // seconds: the wave's spread, one card's turn
+  let flipping = false, timers = [];
+
+  function applyWant() {
+    for (const st of stories) {
+      if (!st.want) continue;
+      st.pin.classList.toggle("wait", st.want.wait);
+      st.pin.classList.toggle("gone", st.want.gone);
+    }
+  }
+  const shown = (st) => !st.pin.classList.contains("wait") && !st.pin.classList.contains("gone");
+  const willShow = (st) => !st.want.wait && !st.want.gone;
+
+  function reconcile() {
+    if (flipping) return; // the flip applies the latest wants when it's covered
+    const changing = stories.filter((st) => st.want && (st.pin.classList.contains("wait") !== st.want.wait || st.pin.classList.contains("gone") !== st.want.gone));
+    if (!changing.length) return;
+    const from = changing.find((st) => shown(st) && !willShow(st));
+    const to = changing.find((st) => !shown(st) && willShow(st));
+    if (from && to && from.want.inView && to.want.inView) flip(from, to);
+    else applyWant();
+  }
+
+  // About 60 cards in a grid shaped like the window (10 × 6 at 16:9).
+  const CARDS = 60;
+  function layoutCards() {
+    const cols = Math.max(6, Math.round(Math.sqrt(CARDS * innerWidth / innerHeight)));
+    const rows = Math.max(4, Math.round(CARDS / cols));
+    // Whole-pixel tracks (the spare pixels go to the first ones), so each
+    // card's tile of the picture lines up exactly with the page under it.
+    const tracks = (total, n) => Array.from({ length: n }, (_, i) => Math.floor(total / n) + (i < total % n ? 1 : 0) + "px").join(" ");
+    flipper.style.gridTemplate = `${tracks(innerHeight, rows)} / ${tracks(document.documentElement.clientWidth, cols)}`;
+    if (flipper.children.length !== rows * cols) {
+      flipper.innerHTML = '<div class="card"><i class="f"></i><i class="b"></i></div>'.repeat(rows * cols);
+    }
+    return { cols, rows };
+  }
+
+  let flipId = 0; // bumps on cancel, so a flip still drawing its pictures gives up
+
+  async function flip(from, to) {
+    flipping = true;
+    const id = ++flipId;
+    const forward = stories.indexOf(to) > stories.indexOf(from);
+    let pics = null;
+    try {
+      // The outgoing story is drawn now, as it is; the incoming one was
+      // usually drawn ahead (see prepare) while both were pinned.
+      pics = await Promise.all([picture(from), to.pic && to.pic.key === sizeKey() ? to.pic.canvas : picture(to)]);
+    } catch (e) { console.warn("flip pictures:", e); }
+    if (id !== flipId) return;
+    if (!pics) { applyWant(); flipping = false; reconcile(); return; } // couldn't draw: just swap
+
+    const { cols, rows } = layoutCards();
+    const bg = (st) => getComputedStyle(st.sec).getPropertyValue("--bg").trim();
+    flipper.style.setProperty("--from", bg(from));
+    flipper.style.setProperty("--to", bg(to));
+    const dpr = pics[0].width / document.documentElement.clientWidth;
+    [...flipper.children].forEach((card, k) => {
+      const c = k % cols, r = Math.floor(k / cols);
+      const x = card.offsetLeft, y = card.offsetTop, w = card.offsetWidth, h = card.offsetHeight;
+      [0, 1].forEach((side) => {
+        const face = card.children[side];
+        let cv = face.firstElementChild;
+        if (!cv) { cv = document.createElement("canvas"); face.appendChild(cv); }
+        cv.width = Math.max(1, Math.round(w * dpr));
+        cv.height = Math.max(1, Math.round(h * dpr));
+        cv.getContext("2d").drawImage(pics[side], x * dpr, y * dpr, w * dpr, h * dpr, 0, 0, cv.width, cv.height);
+      });
+      const across = forward ? (cols - 1 - c) / (cols - 1) : c / (cols - 1); // the wave runs the way you're going
+      const t = Math.min(1, 0.72 * across + 0.2 * (r / (rows - 1)) + Math.random() * 0.08);
+      card.style.setProperty("--d", (t * STAGGER).toFixed(3) + "s");
+    });
+    to.pic = null; // it changes once it's on screen
+    // The flat cards are the old story exactly, so it can swap underneath
+    // at once; then every card turns over once to the new one.
+    flipper.style.setProperty("--turn", TURN + "s");
+    flipper.className = "flipper run" + (forward ? "" : " back");
+    applyWant();
+    void flipper.offsetWidth;
+    flipper.classList.add("over");
+    const at = (s, fn) => timers.push(setTimeout(fn, s * 1000));
+    at(STAGGER + TURN + 0.05, () => {
+      flipper.className = "flipper";
+      flipping = false;
+      timers = [];
+      reconcile(); // you may have scrolled on during it
+    });
+  }
+
+  function cancelFlip() {
+    flipId++;
+    timers.forEach(clearTimeout);
+    timers = [];
+    flipping = false;
+    flipper.className = "flipper";
+    for (const st of stories) st.pic = null; // drawn for the old size
+  }
+
+  // Draw a hidden story that's pinned and about to be needed, while the
+  // browser is idle, so the flip only has to draw the outgoing one.
+  function prepare() {
+    for (const st of stories) {
+      if (!st.want || !st.want.inView || shown(st) || st.preparing || (st.pic && st.pic.key === sizeKey())) continue;
+      st.preparing = true;
+      const go = () => picture(st).then((canvas) => { st.pic = { key: sizeKey(), canvas }; }).catch(() => {}).finally(() => { st.preparing = false; });
+      (window.requestIdleCallback || ((f) => setTimeout(f, 200)))(go, { timeout: 600 });
+    }
+  }
+  const sizeKey = () => document.documentElement.clientWidth + "x" + innerHeight;
+
+  // ---- Pictures of a story frame ----
+  // A story's pinned frame, drawn once onto a canvas: the frame is copied
+  // (as the incoming one will look once shown), put in an SVG foreignObject
+  // with the page's own CSS, decoded and drawn. Each card face then copies
+  // its own tile from the canvas, so the flip costs two drawings, not ~150
+  // live copies of the page. An image can't load files, so the icon goes in
+  // as data, and the Geist web font falls back to the system font in it.
+  let pageCSS = null, iconData = null;
+  const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+
+  function cssForPicture() {
+    if (pageCSS === null) {
+      pageCSS = [...document.querySelectorAll("style")].map((el) => el.textContent).join("\n")
+        .replace(/:root\s*\{/g, ":root, .story-on {")        // the tokens, on the picture's own root
+        .replace(/body\.story-on/g, ".story-on")              // the picture's wrapper stands in for body
+        .replace(/body:not\(\.story-on\)/g, ".not-in-picture")
+        + "\n.story-on { font: 17px/1.6 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }"
+        // A still picture would catch animations at their first frame (the
+        // log's lines fade in from nothing): show everything as it settles.
+        + "\n.story-on *, .story-on *::before, .story-on *::after { animation: none !important; transition: none !important; }";
+    }
+    return pageCSS;
+  }
+
+  async function iconForPicture() {
+    if (iconData !== null) return iconData;
+    try {
+      const blob = await (await fetch("icon.png")).blob();
+      iconData = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(blob); });
+    } catch { iconData = BLANK; } // opened from a file: no fetch, so no icon in the picture
+    return iconData;
+  }
+
+  async function picture(st) {
+    const W = document.documentElement.clientWidth, H = innerHeight;
+    const icon = await iconForPicture();
+    const root = document.createElement("div");
+    root.className = "story-on";
+    root.style.cssText = `width:${W}px;height:${H}px;`;
+    const style = document.createElement("style");
+    style.textContent = cssForPicture();
+    const story = document.createElement("div");
+    story.className = "story";
+    story.style.cssText = `--bg:${getComputedStyle(st.sec).getPropertyValue("--bg").trim()};position:relative;width:${W}px;height:${H}px;`;
+    const pin = st.pin.cloneNode(true);
+    pin.classList.remove("wait", "gone");
+    pin.style.position = "relative";
+    for (const el of [pin, ...pin.querySelectorAll("[id]")]) el.removeAttribute("id");
+    for (const img of pin.querySelectorAll("img")) img.setAttribute("src", icon);
+    story.appendChild(pin);
+    root.append(style, story);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject x="0" y="0" width="${W}" height="${H}">` +
+      new XMLSerializer().serializeToString(root) + "</foreignObject></svg>";
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await img.decode();
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+
+  const tickAndFlip = () => { tick(); if (enabled) { reconcile(); prepare(); } };
+  addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(tickAndFlip); } }, { passive: true });
+  addEventListener("resize", () => { cancelFlip(); setup(); applyWant(); });
+  setup();
+  applyWant();
+})();
+</script>
+
+<script>
+// ---- Download: the tabs, and each one's whole process played out -----------
+// Each tab has a scene that loops while its tab is open and the section is on
+// screen: the .exe from the download to Foreman opening, or the commands from
+// git clone to Foreman opening. The step it's on lights up in the list beside
+// it. Switching tabs (or scrolling away) stops a scene; it starts over when
+// it's shown again. With reduced motion each shows its last frame, still.
+(() => {
+  const REPO = "https://github.com/iamsinyagepr/foreman";
+  const tabs = [...document.querySelectorAll("#install .tab-btn")];
+  const panes = tabs.map((t) => document.getElementById(t.getAttribute("aria-controls")));
+  const STOP = Symbol("stop");
+
+  // A scene's run. Its waits only count time while it's playing and on
+  // screen, so pausing (or scrolling away) holds it where it is; stop() makes
+  // the next wait throw, which ends the run.
+  let onScreen = false;
+  function runner(play, final) {
+    let tok = null;
+    const state = { hold: true };
+    return {
+      state,
+      get running() { return !!tok; },
+      start() {
+        if (tok) return;
+        const me = (tok = { dead: false, state });
+        (async () => { try { for (;;) await play(me); } catch (e) { if (e !== STOP) console.warn(e); } })();
+      },
+      stop() { if (tok) tok.dead = true; tok = null; },
+      final,
+    };
+  }
+  async function wait(tok, ms) {
+    while (ms > 0) {
+      const t = Math.min(ms, 50);
+      await new Promise((ok) => setTimeout(ok, t));
+      if (tok.dead) throw STOP;
+      if (!tok.state.hold && onScreen) ms -= t;
+    }
+  }
+
+  function scene(demo, list) {
+    const steps = [...list.children];
+    const ptr = demo.querySelector("[data-ptr]");
+    return {
+      t: (name) => demo.querySelector(`[data-t="${name}"]`),
+      w: (name) => demo.querySelector(`[data-w="${name}"]`),
+      ptr,
+      // Light step i; the ones before it are done.
+      step: (i) => steps.forEach((li, k) => { li.classList.toggle("now", k === i); li.classList.toggle("done", k < i); }),
+      // Glide the pointer's tip to the middle of el.
+      point(el) {
+        const d = demo.getBoundingClientRect(), r = el.getBoundingClientRect();
+        ptr.style.left = ((r.left + r.width / 2 - d.left) / d.width) * 100 + "%";
+        ptr.style.top = ((r.top + r.height / 2 - d.top) / d.height) * 100 + "%";
+      },
+      park(left, top) { ptr.style.left = left; ptr.style.top = top; },
+    };
+  }
+
+  async function click(tok, s, el, twice) {
+    for (let n = 0; n < (twice ? 2 : 1); n++) {
+      s.ptr.classList.add("down");
+      if (el) el.classList.add("pressed");
+      await wait(tok, 130);
+      s.ptr.classList.remove("down");
+      if (el) el.classList.remove("pressed");
+      if (twice && n === 0) await wait(tok, 90);
+    }
+  }
+  async function type(tok, el, text, ms) {
+    for (const ch of text) { el.append(ch); await wait(tok, ms + Math.random() * ms * 0.8); }
+  }
+
+  // Foreman, small: where both processes end.
+  const TUI = `<div class="hd"><span class="b">♦ foreman</span><span>5h <span class="a">12%</span> │ week <span class="a">4%</span></span></div>
+    <div class="tabsr"><span class="on">► 1 ○ my-project</span><span class="dim">+ new</span></div>
+    <div class="bodyr">
+      <div class="box"><div class="b">► 1 my-project</div><div class="dim">No messages yet.</div><div class="dim">Type a task: Foreman plans it first, then builds it.</div></div>
+      <div class="box side"><div><span class="dim">stage </span> Backlog <span class="a">●</span><span class="dim">○○○○</span></div><div><span class="dim">status</span> ○ idle</div><div><span class="dim">model </span> opus</div>
+        <div style="margin-top:.6em"><span class="dim">5h   </span> <span class="meter"><i style="width:12%"></i></span> 12%</div><div><span class="dim">week </span> <span class="meter"><i style="width:4%"></i></span> 4%</div></div>
+    </div>
+    <div class="inp"><span class="b">» message 1 my-project</span><span class="chip">opus</span><span class="chip plan">plan</span><span class="chip">medium effort</span><div data-typed>&nbsp;</div></div>
+    <div class="stat"><span><kbd>ctrl</kbd> all shortcuts &nbsp;<kbd>enter</kbd> send</span><span><kbd>alt+m</kbd> /model opus &nbsp;<kbd>alt+e</kbd> /effort medium</span></div>`;
+  for (const ft of document.querySelectorAll("#install [data-tui]")) ft.innerHTML = TUI;
+
+  // ---- The .exe: download, open, SmartScreen, Foreman ----
+  const exe = (() => {
+    const demo = document.getElementById("demo-exe");
+    const s = scene(demo, document.querySelector("#pane-exe .steps-list"));
+    const wins = [...demo.querySelectorAll(".win")];
+    const bar = s.t("dlbar"), size = s.t("dlsize"), open = s.t("open"), row = s.t("exe");
+    const browser = s.w("browser"), flyout = s.w("flyout"), explorer = s.w("explorer"), smart = s.w("smart"), cmd = s.w("cmd");
+    const typed = cmd.querySelector("[data-typed]");
+    const lit = (cls, on) => demo.querySelector(".taskbar ." + cls).classList.toggle("lit", on);
+
+    function reset() {
+      wins.forEach((x) => x.classList.remove("show", "front", "more", "tui"));
+      flyout.classList.remove("show");
+      open.classList.remove("show");
+      bar.style.width = "0";
+      size.textContent = "0 of 11.0 MB";
+      row.classList.remove("sel");
+      typed.textContent = "\u00a0";
+      ["tb-browser", "tb-files", "tb-cmd"].forEach((c) => lit(c, false));
+      s.ptr.style.display = "";
+      s.ptr.style.transition = "none";
+      s.park("86%", "76%");
+      void s.ptr.offsetWidth;
+      s.ptr.style.transition = "";
+      s.step(-1);
+    }
+    function foreman() {
+      explorer.classList.remove("show");
+      browser.classList.remove("show");
+      cmd.classList.add("show", "tui");
+      cmd.style.zIndex = 4;
+      lit("tb-cmd", true);
+    }
+    async function play(tok) {
+      reset();
+      await wait(tok, 600);
+      // 1. Download it.
+      s.step(0);
+      browser.classList.add("show");
+      lit("tb-browser", true);
+      await wait(tok, 700);
+      s.point(s.t("dl"));
+      await wait(tok, 850);
+      await click(tok, s, s.t("dl"));
+      flyout.classList.add("show");
+      for (let p = 0; p <= 100; p += 4) {
+        bar.style.width = p + "%";
+        size.textContent = `${((11 * p) / 100).toFixed(1)} of 11.0 MB`;
+        await wait(tok, 55);
+      }
+      size.textContent = "11.0 MB · Done";
+      open.classList.add("show");
+      await wait(tok, 800);
+      // 2. Open it from Downloads.
+      s.step(1);
+      explorer.classList.add("show", "front");
+      lit("tb-files", true);
+      await wait(tok, 650);
+      s.point(row);
+      await wait(tok, 850);
+      row.classList.add("sel");
+      await click(tok, s, null, true);
+      await wait(tok, 450);
+      // 3. Past SmartScreen.
+      s.step(2);
+      smart.style.zIndex = 4;
+      smart.classList.add("show");
+      await wait(tok, 1200);
+      s.point(s.t("more"));
+      await wait(tok, 850);
+      await click(tok, s);
+      smart.classList.add("more");
+      await wait(tok, 1000);
+      s.point(s.t("run"));
+      await wait(tok, 850);
+      await click(tok, s, s.t("run"));
+      await wait(tok, 250);
+      smart.classList.remove("show");
+      // 4. Foreman opens.
+      s.step(3);
+      foreman();
+      s.park("93%", "90%");
+      await wait(tok, 1300);
+      typed.textContent = "";
+      await type(tok, typed, "Add a stores page with a search box", 45);
+      await wait(tok, 2600);
+      s.step(4);
+      await wait(tok, 900);
+    }
+    function final() { reset(); foreman(); s.ptr.style.display = "none"; }
+    return runner(play, final);
+  })();
+
+  // ---- From source: clone, build, run ----
+  const src = (() => {
+    const demo = document.getElementById("demo-src");
+    const s = scene(demo, document.querySelector("#pane-src .steps-list"));
+    const cmd = s.w("cmd"), lines = s.t("lines"), title = s.t("title");
+    const typed = cmd.querySelector("[data-typed]");
+    let cwd = "";
+    const out = (text, cls) => {
+      const d = document.createElement("div");
+      if (cls) d.className = cls;
+      d.textContent = text || "\u00a0";
+      lines.appendChild(d);
+      return d;
+    };
+    async function prompt(tok, command) {
+      const d = out(cwd + ">");
+      const txt = document.createTextNode("");
+      const caret = document.createElement("span");
+      caret.className = "caret";
+      d.append(txt, caret);
+      await wait(tok, 550);
+      for (const ch of command) { txt.data += ch; await wait(tok, 45 + Math.random() * 45); }
+      await wait(tok, 380);
+      caret.remove();
+    }
+    function reset() {
+      cmd.classList.remove("tui");
+      lines.textContent = "";
+      typed.textContent = "\u00a0";
+      title.textContent = "Command Prompt";
+      cwd = "C:\\Users\\you\\code";
+      s.step(-1);
+    }
+    function foreman() { title.textContent = "Command Prompt - foreman"; cmd.classList.add("tui"); }
+    async function play(tok) {
+      reset();
+      await wait(tok, 500);
+      // 1. Clone.
+      s.step(0);
+      await prompt(tok, `git clone ${REPO}`);
+      out("Cloning into 'foreman'...");
+      await wait(tok, 450);
+      out("remote: Enumerating objects: 412, done.");
+      await wait(tok, 250);
+      const recv = out("");
+      for (let p = 0; p <= 100; p += 5) {
+        recv.textContent = `Receiving objects: ${String(p).padStart(3)}% (${Math.round((412 * p) / 100)}/412), ${((1.21 * p) / 100).toFixed(2)} MiB`;
+        await wait(tok, 45);
+      }
+      recv.textContent += " | 4.80 MiB/s, done.";
+      out("Resolving deltas: 100% (231/231), done.");
+      out("");
+      await wait(tok, 600);
+      // 2. Build.
+      s.step(1);
+      await prompt(tok, "cd foreman && go install .");
+      cwd += "\\foreman";
+      for (const mod of ["github.com/charmbracelet/bubbletea v1.3.4", "github.com/charmbracelet/lipgloss v1.1.0", "github.com/alecthomas/chroma/v2 v2.15.0"]) {
+        await wait(tok, 280);
+        out("go: downloading " + mod, "dim");
+      }
+      await wait(tok, 1300); // building: go install prints nothing when it works
+      out("");
+      // 3. Run it in a project.
+      s.step(2);
+      await prompt(tok, "cd ..\\my-project");
+      cwd = "C:\\Users\\you\\code\\my-project";
+      out("");
+      await prompt(tok, "foreman");
+      await wait(tok, 300);
+      foreman();
+      await wait(tok, 1200);
+      typed.textContent = "";
+      await type(tok, typed, "Add a stores page with a search box", 45);
+      await wait(tok, 2600);
+      s.step(3);
+      await wait(tok, 900);
+    }
+    function final() { reset(); foreman(); }
+    return runner(play, final);
+  })();
+
+  // ---- Play / pause, over each scene ----
+  // Each scene starts paused on its last frame (Foreman open). Play runs it
+  // from the start, Pause holds it, Play again carries on.
+  const runners = { "pane-exe": exe, "pane-src": src };
+  const buttons = {};
+  for (const p of panes) {
+    const demo = p.querySelector(".demo"), r = runners[p.id];
+    const wrap = document.createElement("div");
+    wrap.className = "demo-wrap";
+    demo.replaceWith(wrap);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "demo-play";
+    btn.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path class="i-pause" d="M3 2h2v8H3zM7 2h2v8H7z"/><path class="i-play" d="M3.5 2v8l6-4z"/></svg><span></span>';
+    btn.addEventListener("click", () => {
+      r.state.hold = !r.state.hold;
+      if (!r.state.hold && !r.running) r.start();
+      show(btn, r);
+    });
+    wrap.append(demo, btn);
+    buttons[p.id] = btn;
+    r.final();
+    show(btn, r);
+    if (REDUCE) btn.hidden = true;
+  }
+  function show(btn, r) {
+    btn.setAttribute("aria-pressed", String(r.state.hold));
+    btn.setAttribute("aria-label", (r.state.hold ? "Play" : "Pause") + " the install animation");
+    btn.querySelector("span").textContent = r.state.hold ? "Play" : "Pause";
+  }
+  function sync() {
+    // A hidden tab's scene goes back to its paused last frame.
+    for (const p of panes) {
+      const r = runners[p.id];
+      if (p.hidden && (r.running || !r.state.hold)) { r.stop(); r.state.hold = true; r.final(); show(buttons[p.id], r); }
+    }
+  }
+
+  // ---- Tabs ----
+  function select(tab) {
+    tabs.forEach((t, k) => {
+      const on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      panes[k].hidden = !on;
+      panes[k].classList.remove("enter");
+    });
+    const pane = panes[tabs.indexOf(tab)];
+    void pane.offsetWidth;
+    pane.classList.add("enter");
+    sync();
+  }
+  tabs.forEach((t, k) => {
+    t.addEventListener("click", () => select(t));
+    t.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      const next = tabs[(k + d + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
+  new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; sync(); }, { threshold: 0.15 }).observe(document.getElementById("install"));
+})();
+</script>
+
+<script>
+// ---- The nav's text: light over the black parts, dark over the light ones ----
+// Black: the hero (until its background has shaded halfway to the Features
+// colour), and from the Download section on. Light: everything between.
+(() => {
+  const nav = document.getElementById("nav"), hero = document.querySelector(".hero"), install = document.getElementById("install");
+  const NAV = 68;
+  const paint = () => {
+    const y = scrollY;
+    const heroEnds = hero.offsetHeight * 0.85 * 0.5; // the hero background is halfway to light
+    nav.classList.toggle("on-light", y >= heroEnds && y < install.offsetTop - NAV / 2);
+  };
+  addEventListener("scroll", paint, { passive: true });
+  addEventListener("resize", paint);
+  paint();
+})();
+</script>
+
+<script>
+// ---- Smooth wheel scrolling ------------------------------------------------
+// The wheel moves a target, and the page eases towards it each frame, so
+// notched wheels glide instead of jumping. Anything else that scrolls the
+// page (the scrollbar, keys, a link) takes over at once. Pinch-zoom
+// (ctrl+wheel), sideways wheels, boxes that scroll themselves, and reduced
+// motion are left to the browser.
+(() => {
+  if (REDUCE) return;
+  const EASE = 0.14; // share of the way covered per 60 fps frame
+  let target = scrollY, pos = scrollY, raf = 0, last = 0;
+  const maxY = () => document.documentElement.scrollHeight - innerHeight;
+
+  // Does an element between the pointer and the page scroll this way itself?
+  function ownScroller(el, dy) {
+    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight) {
+        if (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
+      }
+    }
+    return false;
+  }
+
+  function step(now) {
+    const dt = last ? Math.min(64, now - last) : 16.7;
+    last = now;
+    pos += (target - pos) * (1 - Math.pow(1 - EASE, dt / 16.7));
+    if (Math.abs(target - pos) < 0.5) pos = target;
+    scrollTo({ top: pos, behavior: "instant" });
+    raf = pos === target ? 0 : requestAnimationFrame(step);
+    if (!raf) last = 0;
+  }
+
+  addEventListener("wheel", (e) => {
+    if (e.ctrlKey || e.defaultPrevented || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? innerHeight : 1);
+    if (ownScroller(e.target, dy)) return;
+    e.preventDefault();
+    if (!raf) target = pos = scrollY; // start from wherever the page is now
+    target = Math.max(0, Math.min(maxY(), target + dy));
+    if (!raf) raf = requestAnimationFrame(step);
+  }, { passive: false });
+
+  // Something else is scrolling: stop easing and let it.
+  const stop = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; last = 0; } };
+  addEventListener("mousedown", stop);
+  addEventListener("keydown", stop);
+  addEventListener("touchstart", stop, { passive: true });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest('a[href^="#"]')) stop(); });
+})();
+</script>
+</body>
+</html>

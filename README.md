@@ -1,0 +1,197 @@
+# Foreman
+
+A small terminal UI for running several Claude Code agents side by side, each one in its own tab.
+It is one Go binary (about 6 MB) with no browser, no Electron or Tauri, and no daemon.
+
+```
+ ◆ foreman                                ⠋ 2 running · today $3.12 · 5h 38% · 7d 16%
+ 1 ⠋ backend 2/5  2 ● manager  3 ○ docs  + ctrl+n
+❯ add a slug column to businesses               │ STAGE  Building  ●●●○○  ctrl+s
+● Plan:                                          │
+  - [x] read the migrations                      │ STATUS  esc stops
+  - [~] write 0012_slugs.sql                     │  ⠋ running 1m12s
+  ▸ Edit internal/db/migrations/0012_slugs.sql   │  Edit internal/db/migrations/…
+    ⎿ The file has been updated                  │
+                                                 │ PLAN  2/5
+                                                 │  ━━━━━━━━━━━━━━──────────────
+```
+
+## Run
+
+```sh
+go build -o foreman.exe .
+foreman.cmd                   # double-click: opens maximized in Command Prompt
+./foreman.exe                 # first tab opens in the current directory
+./foreman.exe -dir ../upskale-backend
+```
+
+Flags: `-dir`, `-fresh` (ignore saved tabs), `-no-plan` (don't add the plan system prompt), and
+`-claude <path>` (use a specific CLI binary). It needs the `claude` CLI on PATH and signed in.
+
+## How it works
+
+Each tab is one Claude Code session. Every message you send starts one
+`claude -p --output-format stream-json --verbose --resume <session>` process in that tab's
+directory. The tool reads the JSON event stream and shows text, tool calls and tool results. When
+the turn ends, the process exits. Because of that:
+
+- **Esc stops a turn.** It kills that turn's process tree, and the session stays resumable.
+- **A message sent while the agent is busy is queued.** It runs when the current turn finishes.
+- **Agents can't ask for permission.** In headless mode a tool that the tab's permission mode
+  doesn't allow is denied, and the denial appears in the transcript with a hint about which
+  `/mode` would allow it. New tabs default to `acceptEdits`.
+- **Closed tabs can still be resumed** in plain Claude Code with `claude --resume <id>`.
+
+## Plan first, then implement
+
+Every task follows one rule, set by the app rather than asked of the agent:
+
+1. **Planning**: a new task (a new tab, `/new`, `/cd`, or `/plan`) runs in Claude Code's **plan
+   mode** (`--permission-mode plan`). Plan mode is read-only.
+2. **Implementing**: when the planning turn ends, the tab switches to **its own permission mode**
+   (accept edits unless you chose another with shift+tab or `/mode`). Press enter on its own to
+   implement the plan, or reply to change it first.
+
+Both run at the tab's **effort**: medium unless you set another with `/effort low|medium|high|max`
+(`/effort` alone steps to the next level). The message box shows what the next turn runs with,
+e.g. `plan · medium effort` while planning, then `acceptEdits · medium effort`. The status line
+always ends with the model, mode and effort, each with its key (`alt+m`, `shift+tab`, `alt+e`),
+its command and what it is set to now.
+
+## What it tracks
+
+| | Where it comes from |
+|---|---|
+| **Status**: running, idle or error, the current tool, elapsed time | The live event stream |
+| **Plan**: checklist with progress, shown in the sidebar and as `2/5` on the tab | Agents are told (through `--append-system-prompt`) to post and update a `- [ ]` checklist. A `TodoWrite` call is read as well if the CLI offers that tool |
+| **Stage**: Backlog → Planning → Building → Review → Done | Set by you (`ctrl+s`, `/stage`). The first message moves a tab from Backlog to Building |
+| **Usage**: cost, tokens, cache, context size per tab | Each turn's `result` event |
+| **Plan limits**: 5-hour and 7-day utilization with reset times | The CLI's `rate_limit_event` |
+
+Every finished turn is appended to `~/.foreman/usage.jsonl`. The usage view (`ctrl+u`)
+totals that file by day, model and directory. Tabs, transcripts (the last 600 lines of each) and
+the latest limit reading are saved in `~/.foreman/state.json` and restored on the next
+launch. Set `FOREMAN_HOME` to store them somewhere else. (Before the app was called foreman it kept them in
+`~/.upskale-agents`: the first launch moves that folder, and `UPSKALE_AGENTS_HOME` still works.) Costs are stored as integer
+micro-dollars. On a Pro or Max plan the dollar figure is the API-equivalent cost, and the plan-limit
+bars are what you are actually using up.
+
+### Sleeping on the limits
+
+Agents don't run your plan into the wall. While a turn runs, every limit reading is checked: once
+the 5-hour or weekly limit reaches **98%** (or the CLI reports it as rejected), the running turns are
+stopped and their tabs **sleep** until that window resets (plus a minute), shown as `z` on the tab
+with the wake time and a countdown in the sidebar. At the reset each tab resumes its own session
+with a prompt to carry on from where it stopped, then runs anything you queued while it slept. A
+message sent while the limit is spent waits for the reset the same way, and a turn that fails on
+the limit sleeps instead of ending in an error. The wake time is saved, so it survives restarting
+the app or the computer sleeping. `esc` cancels a sleep; `/wake` continues now.
+
+## Panes
+
+The transcript area shows **1–4 agents at once** (ctrl+g cycles 1 → 2 → 3 → 4, or `/split N`).
+Every pane streams live; the focused one has its agent's colored border, and the message box
+sends to it. Tab moves focus between panes (or click one), ctrl+t / ctrl+r show the next /
+previous tab in the focused pane, alt+1…9 jumps to a tab. The layout is saved with the profile.
+On narrow screens 2 panes stack, and the sidebar steps aside at 3–4 panes.
+
+## Editing files
+
+Files open as tabs next to agents, so an agent and the code it's changing can share the screen.
+
+- **ctrl+f** finds a file in the focused tab's folder (fuzzy match; a path that doesn't exist yet
+  creates the file on save). `/open <path>` and `-open <path>` do the same.
+- Syntax highlighting for most languages, plus Duet (`.duet`, `.flx`, `.cdsl`).
+- **Completion** pops up as you type (↑↓ choose, tab or enter accepts, esc dismisses,
+  ctrl+space asks). It comes from the language's server when one is installed (`duet lsp` for
+  Duet, `gopls`, `dart language-server`, `typescript-language-server`, `pyright`/`pylsp`), and
+  from the file's own words otherwise.
+- **Problems** from the language server: a ● in the gutter, the code underlined, a list in the
+  sidebar, and the current line's message under the editor.
+- **Folding**: ctrl+b folds or unfolds the block at the cursor, F9 folds every inner block (again to
+  unfold), and the ▼ / ► beside a line number does the same with a click. A block is a line plus
+  the lines indented under it and its closing bracket, so it works for Duet, brace languages and
+  Python alike; a folded block shows as `Page( … 12 lines )`, and problems inside it mark its line.
+- **Themes**: F12 (or `/theme [name]`) picks the editor's colours: Upskale, Dracula, Monokai,
+  One Dark, GitHub Dark, Nord, Tokyo Night, Catppuccin Mocha, Gruvbox, Solarized Dark, Rosé Pine,
+  Kanagawa, Doom One or Xcode Dark, each on its own background. The choice is saved.
+- **Formatting**: alt+f (or F10) formats the file as one undo step, with the language server's
+  formatter (gopls, `duet lsp`), else an installed one (gofmt, prettier, ruff/black, rustfmt),
+  else the built-in JSON one.
+- Keys in a file: ctrl+s save · ctrl+z / ctrl+y undo / redo · ctrl+k cut line · ctrl+d duplicate ·
+  tab / shift+tab indent · home / end · pgup / pgdn · click to place the cursor, wheel to scroll.
+  Brackets and quotes close themselves and enter keeps the indentation. ctrl+l moves to the next
+  pane (tab indents here). Line endings (LF or CRLF) are kept as the file had them.
+
+From a Duet project, `duet code [file]` opens all of this in a new window at the project's root
+(`--here` runs in the current terminal), and `duet dev`'s "Open in a terminal" does the same.
+`-project` (which `duet code` passes) keeps each project's tabs in their own profile.
+
+## Model and permissions
+
+- **ctrl+e** opens a model picker for the focused agent (opus, sonnet, haiku, or a pinned id;
+  `/model <id>` for anything else). It applies from the next turn; the conversation carries on.
+- **shift+tab** cycles permissions: default → acceptEdits → plan (read-only) → bypassPermissions.
+  The current model and mode show as chips on the message box and on each pane.
+
+## Keys
+
+Chosen to work in the plain Windows console, which drops Ctrl/Alt + arrow keys.
+
+| Key | Action |
+|---|---|
+| `enter` / `ctrl+j` | send / newline |
+| `esc` | stop the focused agent's turn |
+| `ctrl+n` / `ctrl+w` | new agent / close tab |
+| `ctrl+g` (F4) | number of panes, 1–4 |
+| `tab` | next pane (one pane: next tab) |
+| `ctrl+t` / `ctrl+r` (F8 / F7) | next / previous tab in the focused pane |
+| `alt+1…9` | jump to tab |
+| `ctrl+e` (F5) | model picker |
+| `alt+m` | next model: default → opus → sonnet → haiku |
+| `shift+tab` (F6) | cycle permission mode |
+| `alt+e` | next effort: low → medium → high → max |
+| `ctrl+s` | advance stage |
+| `ctrl+o` (F3) | board: every agent's stage, status, plan and limit use |
+| `ctrl+u` (F2) | usage and plan limits |
+| `ctrl+p` | toggle sidebar |
+| `pgup` / `pgdn`, mouse wheel, `ctrl+b` | scroll / back to bottom |
+| click | focus a pane |
+| F1 | help |
+| `ctrl+c` | quit (twice if agents are running); state is saved |
+
+Commands typed into the input: `/name`, `/cd <dir>` (new session), `/model [id]`,
+`/mode <default|acceptEdits|plan|bypassPermissions>`, `/effort [low|medium|high|max]`, `/split <1-4>`, `/stage <name|n>`, `/new`,
+`/clear`, `/plan clear`, `/wake`, `/usage`, `/board`, `/quit`. Any other `/…` is passed to Claude.
+
+Set `FOREMAN_DEBUG=1` to log every key the app receives to `debug.log` in the data folder.
+
+## Icon
+
+`assets/icon.ico` (16–256 px, transparent) and `assets/icon.png` are drawn by
+`assets/make-icon.ps1` from the Upskale colour tokens; run it again after changing the design.
+The app sets the icon on its console window while it runs, so the title bar and taskbar show it.
+It is also built into the Windows `.exe` (for Explorer and shortcuts) from
+`rsrc_windows_amd64.syso` and `rsrc_windows_arm64.syso`, which are committed so a plain
+`go build` includes it; after changing the icon, run `go generate` to remake them.
+
+## Website
+
+`site/` is the public site: one static `index.html` with its screenshots and icon, nothing to
+build. `.github/workflows/pages.yml` publishes it to GitHub Pages on every push to `main` that
+changes `site/`: https://iamsinyagepr.github.io/foreman/
+
+## Releases
+
+`scripts/release.ps1` runs the tests, then builds `dist/foreman-windows-amd64.exe` and
+`dist/foreman-windows-arm64.exe` (both with the icon) and `dist/SHA256SUMS.txt`. Upload
+them to a GitHub release; the site's download buttons point at the latest one:
+`https://github.com/iamsinyagepr/foreman/releases/latest/download/foreman-windows-amd64.exe`.
+The .exe isn't code-signed, so Windows SmartScreen warns the first time it runs.
+
+## Tests
+
+```sh
+go test ./...                       # parsing, money, and rendering from recorded events
+LIVE=1 go test -run Live -v         # drives the real CLI on haiku: resume, ledger, interrupt
+```
