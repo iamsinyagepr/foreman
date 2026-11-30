@@ -530,14 +530,42 @@
   @keyframes sweep2 { 0%, 30% { background-size: 0 100%; color: inherit; } 50%, 88% { background-size: 100% 100%; color: #0f1115; } 100% { background-size: 0 100%; } }
   .copied { margin-top: 1em; color: var(--t-teal); font-weight: 700; animation: copied 5s infinite; }
   @keyframes copied { 0%, 52% { opacity: 0; } 56%, 88% { opacity: 1; } 100% { opacity: 0; } }
+  /* Parallel workers: reports, then the lock card */
+  .nf .scr .note { color: var(--t-dim); font-style: italic; padding-left: 2ch; }
+  .pcard .who { margin-top: .5em; color: #fff; }
+  .pcard .who b { background: #22262f; color: var(--t-text); padding: 0 .5em; font-weight: 400; margin-right: .6em; }
+  .pcard .who + .cmd { padding-left: 4ch; }
+  /* What's new: release tabs on the left, that release's rows on the right */
+  .vtabs { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px; margin-top: 48px; align-items: start; }
+  .vt-list { position: sticky; top: 92px; display: flex; flex-direction: column; gap: 6px; border-left: 2px solid var(--line, #dfe3ea); }
+  .vt { display: block; text-align: left; padding: 12px 16px; margin-left: -2px; border: 0; border-left: 2px solid transparent; background: none; cursor: pointer; color: var(--steel); font: inherit; transition: color .2s, border-color .2s, background .2s; }
+  .vt b { display: block; font: 700 18px/1.2 var(--mono); color: inherit; }
+  .vt small { display: block; margin-top: 4px; font-size: 13.5px; line-height: 1.35; color: var(--steel); }
+  .vt:hover { color: var(--slate); background: rgba(47, 111, 237, .04); }
+  .vt[aria-selected="true"] { color: var(--c); border-left-color: var(--c); background: rgba(47, 111, 237, .06); }
+  .vt:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 2px; }
+  .vp:focus-visible { outline: none; }
+  .vp .nf:first-child { margin-top: 0; }
+  .vp .nf { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 28px 40px; }
+  .pcard.par { border-color: var(--t-teal); }
+  .pcard.par .ttl, .pcard.par .q { color: var(--t-teal); }
   /* On PATH */
   .nf .cmdtext { color: #cbd2d9; white-space: pre-wrap; }
   .nf .cmdtext .p { color: var(--t-dim); }
   .nf .cmdtext .u { color: #fff; font-weight: 700; }
   .nf .cmdtext .ok { color: var(--t-teal); }
 
+  @media (max-width: 1100px) {
+    .vp .nf { grid-template-columns: 1fr; gap: 24px; margin-top: 48px; }
+  }
   @media (max-width: 960px) {
     .nf { grid-template-columns: 1fr; gap: 24px; margin-top: 48px; }
+  }
+  @media (max-width: 760px) {
+    .vtabs { grid-template-columns: 1fr; gap: 28px; }
+    .vt-list { position: static; flex-direction: row; border-left: 0; border-bottom: 2px solid var(--line, #dfe3ea); overflow-x: auto; }
+    .vt { margin: 0 0 -2px; border-left: 0; border-bottom: 2px solid transparent; flex: none; max-width: 60%; }
+    .vt[aria-selected="true"] { border-bottom-color: var(--c); }
   }
   @media (prefers-reduced-motion: reduce) {
     .sel { background-size: 100% 100%; color: #0f1115; }
@@ -819,13 +847,73 @@
   </div>
 </section>
 
-<!-- ===================== New in v0.2 ===================== -->
+<!-- ===================== What's new: a tab per release ===================== -->
 <section id="new">
   <div class="wrap">
-    <div class="kicker reveal" style="--c:var(--blue)">New in v0.2</div>
+    <div class="kicker reveal" style="--c:var(--blue)">What's new</div>
     <h2 class="reveal">You stay in charge, without the friction.</h2>
-    <p class="sub reveal">Approve what an agent wants to run while it waits, copy anything on screen, and start Foreman from any folder.</p>
+    <p class="sub reveal">What each release added, newest first. Pick a version to see what it brought.</p>
 
+    <div class="vtabs">
+      <div class="vt-list reveal" role="tablist" aria-orientation="vertical" aria-label="Releases">
+        <button type="button" class="vt" role="tab" id="vt-03" aria-controls="vp-03" aria-selected="true" style="--c:var(--teal)"><b>v0.3</b><small>Parallel workers</small></button>
+        <button type="button" class="vt" role="tab" id="vt-02" aria-controls="vp-02" aria-selected="false" tabindex="-1" style="--c:var(--amber)"><b>v0.2</b><small>Permission cards, select and copy, any folder</small></button>
+      </div>
+      <div class="vt-panes">
+        <div class="vp" id="vp-03" role="tabpanel" aria-labelledby="vt-03" tabindex="0">
+    <div class="nf" style="--c:var(--teal)">
+      <div class="reveal">
+        <div class="num">01 · PARALLEL CARD</div>
+        <h3>Several jobs at once? Foreman offers to split them</h3>
+        <p>Send something like “restyle the nav, and fix the footer links”. If the parts don't touch the same code, Foreman doesn't start on them one after another. A card lists the parts instead, and you choose how it runs.</p>
+        <p><kbd>p</kbd> runs each part in its own worker tab, side by side. <kbd>enter</kbd> does it all in this tab, as before. A plan that has independent steps gets the same card as soon as it's ready. Single-job messages just run, and <code>/parallel off</code> turns the card off.</p>
+      </div>
+      <div class="term reveal" role="img" aria-label="Foreman's parallel card: a message with two parts, offered as two parallel workers or one tab.">
+        <div class="bar"><img src="icon.png" alt="">foreman<span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div>
+        <div class="scr">
+          <div class="you">restyle the nav bar for mobile, and fix the broken links in the footer</div>
+          <div class="note">this looks like several things at once · checking whether they can run in parallel</div>
+          <div class="note">2 parts can run at the same time</div>
+          <div class="pcard par">
+            <span class="ttl">Parallel · 1 storefront</span>
+            <div><span class="q">⇉ 2 parts can run at the same time</span> <span style="color:var(--t-dim)">· each in its own worker tab</span></div>
+            <div class="who"><b>1</b>mobile nav <span style="color:var(--t-dim)">· src/Nav.tsx, src/nav.css</span></div>
+            <div class="who"><b>2</b>footer links <span style="color:var(--t-dim)">· src/Footer.tsx</span></div>
+            <div class="keys"><span class="y"><b>p</b>run in 2 parallel workers</span><span><b>enter</b>do it all in this tab</span><span><b>esc</b>not now</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nf" style="--c:var(--blue)">
+      <div class="reveal">
+        <div class="num">02 · LOCKS</div>
+        <h3>Each worker in its own copy, merged with a lock</h3>
+        <p>Each worker gets its own git worktree, a private copy of your folder that includes your uncommitted files, so one worker's half-done edit never breaks another worker's build. Workers report back to the main tab as they finish.</p>
+        <p>Then their changes are merged into your folder. Different files and different parts of a file combine on their own. A section that two workers both changed is locked until you pick a version: <kbd>1</kbd> or <kbd>2</kbd>, <kbd>b</kbd> for both, or <kbd>e</kbd> to edit it yourself.</p>
+      </div>
+      <div class="term reveal" role="img" aria-label="Foreman's main tab after a parallel split: three workers have reported back, and a lock card asks which of two versions of a line in Header.tsx to keep.">
+        <div class="bar"><img src="icon.png" alt="">foreman<span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div>
+        <div class="scr">
+          <div class="note">split into 3 workers, each in its own worktree</div>
+          <div class="note">worker 1 (header) · done — new logo and title</div>
+          <div class="note">worker 2 (footer) · done — links and copyright year</div>
+          <div class="note">worker 3 (nav) · done — added Pricing to the menu</div>
+          <div class="note">lock · 1 section was changed by more than one worker</div>
+          <div class="pcard">
+            <span class="ttl">Lock · 1 storefront</span>
+            <div><span class="q">⇄ src/Header.tsx line 14</span> was changed two ways</div>
+            <div class="who"><b>1</b>worker 1 (header)</div>
+            <div class="cmd">&lt;h1 className="title"&gt;Tip Tap&lt;/h1&gt;</div>
+            <div class="who"><b>2</b>worker 3 (nav)</div>
+            <div class="cmd">&lt;h1&gt;Tip Tap · &lt;a href="/pricing"&gt;Pricing&lt;/a&gt;&lt;/h1&gt;</div>
+            <div class="keys"><span class="y"><b>1</b>keep worker 1</span><span><b>2</b>keep worker 3</span><span><b>b</b>both</span><span><b>e</b>both, to edit</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+        </div>
+        <div class="vp" id="vp-02" role="tabpanel" aria-labelledby="vt-02" tabindex="0" hidden>
     <div class="nf" style="--c:var(--amber)">
       <div class="reveal">
         <div class="num">01 · PERMISSION CARDS</div>
@@ -886,6 +974,10 @@
 
 <span class="p">C:\Users\you\code\storefront&gt;</span><span class="u">foreman</span>
 <span class="ok">♦ foreman</span>  <span class="p">1 ○ storefront  + new  ctrl+n</span></div>
+      </div>
+    </div>
+
+        </div>
       </div>
     </div>
   </div>
@@ -1051,6 +1143,30 @@ const PAGE = [
   "  ])",
   ")",
 ];
+// What's new: one tab per release (click, or arrow keys while a tab has focus).
+(() => {
+  const tabs = [...document.querySelectorAll("#new .vt")];
+  const show = (t, focus) => {
+    for (const x of tabs) {
+      const on = x === t;
+      x.setAttribute("aria-selected", on);
+      x.tabIndex = on ? 0 : -1;
+      const pane = document.getElementById(x.getAttribute("aria-controls"));
+      pane.hidden = !on;
+      if (on) pane.querySelectorAll(".reveal").forEach((el) => el.classList.add("in"));
+    }
+    if (focus) t.focus();
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => show(t));
+    t.addEventListener("keydown", (e) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (step) { e.preventDefault(); show(tabs[(i + step + tabs.length) % tabs.length], true); }
+      if (e.key === "Home") { e.preventDefault(); show(tabs[0], true); }
+      if (e.key === "End") { e.preventDefault(); show(tabs[tabs.length - 1], true); }
+    });
+  });
+})();
 (() => {
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }

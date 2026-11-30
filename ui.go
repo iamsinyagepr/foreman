@@ -93,6 +93,8 @@ type model struct {
 	later tea.Cmd     // a command's own follow-up, run after it returns
 
 	zones []clickZone // clickable spots on the screen as last drawn (click.go)
+
+	noAutoSplit bool // /parallel off (offer.go)
 }
 
 type tickMsg struct{}
@@ -126,6 +128,7 @@ func newModel(cfg config) *model {
 				m.limits = s.Limits
 			}
 			m.layoutN = max(1, s.Layout)
+			m.noAutoSplit = s.NoAutoSplit
 			if i := themeIndex(s.Theme); i >= 0 {
 				activeTheme = i
 			}
@@ -229,7 +232,7 @@ func (m *model) Init() tea.Cmd {
 }
 
 func (m *model) save() {
-	s := savedState{Active: m.active, Limits: m.limits, Layout: m.layoutN, Theme: curTheme().name}
+	s := savedState{Active: m.active, Limits: m.limits, Layout: m.layoutN, Theme: curTheme().name, NoAutoSplit: m.noAutoSplit}
 	for _, p := range m.panes {
 		id := ""
 		if p != nil {
@@ -266,7 +269,7 @@ func (m *model) note(s string) { m.flash, m.flashStyle, m.flashAt = s, sWarn, ti
 
 func (m *model) anyRunning() bool {
 	for _, t := range m.tabs {
-		if t.running() {
+		if t.running() || t.busy != "" {
 			return true
 		}
 	}
@@ -307,6 +310,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.tick()
 		}
 		entry, lim := a.apply(msg.ev)
+		m.noteEdits(a, msg.ev)
 		m.absorbLimits(a, lim)
 		if entry != nil {
 			m.ledger = append(m.ledger, *entry)
@@ -392,6 +396,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		a.cmd = nil
+		var extra tea.Cmd // the split's follow-up: making worktrees, or merging
 		// A turn that failed on the plan's limit sleeps until it resets
 		// rather than ending in an error.
 		var hitAt time.Time
@@ -436,16 +441,33 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.Status = stIdle
 			// The plan is written: from here the task is implemented, in the
 			// tab's own permission mode at its effort.
-			if a.turnPhase == phasePlan && a.Phase == phasePlan {
+			if a.splitting {
+				a.splitting = false
+				extra = m.afterSplitTurn(a)
+			} else if a.turnPhase == phasePlan && a.Phase == phasePlan {
 				a.Phase, a.planReady = phaseBuild, true
 				if a.Stage < 2 {
 					a.Stage = 2
 				}
-				a.add(Line{Kind: "info", Text: fmt.Sprintf("plan ready · switched to %s at %s effort · press enter to implement it, or reply to change the plan (/plan to keep planning)",
-					a.turnMode(), a.turnEffort())})
+				if tasks := turnTasks(a); a.offerSplits && tasks != nil {
+					tidySplitReply(a)
+					a.add(Line{Kind: "info", Text: fmt.Sprintf("plan ready · it has %d parts that can run at the same time · p runs them in parallel workers, enter implements it all here (%s at %s effort)",
+						len(tasks), a.turnMode(), a.turnEffort())})
+					m.offerSplit(a, tasks, "")
+				} else {
+					split := ""
+					if a.Parent == "" && cachedGitRoot(a.Cwd) != "" {
+						split = " · /parallel to run its independent steps side by side"
+					}
+					a.add(Line{Kind: "info", Text: fmt.Sprintf("plan ready · switched to %s at %s effort · press enter to implement it, or reply to change the plan (/plan to keep planning)%s",
+						a.turnMode(), a.turnEffort(), split)})
+				}
 			}
 		}
 		a.Activity = ""
+		if a.splitting { // the split turn was stopped or failed
+			a.splitting, a.planReady = false, a.splitWas
+		}
 		if !m.visible(a) {
 			a.Unread = true
 			m.note(fmt.Sprintf("%s finished", a.Name))
@@ -460,6 +482,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.Queue = a.Queue[1:]
 			cmd = m.run(a, next, false)
 		}
+		if a.Parent != "" && a.StopNote != "sleep" {
+			extra = m.workerDone(a)
+		}
+		m.save()
+		return m, tea.Batch(cmd, m.tick(), extra)
+
+	case bgDoneMsg:
+		cmd := msg.apply()
 		m.save()
 		return m, tea.Batch(cmd, m.tick())
 
@@ -646,6 +676,15 @@ func (m *model) onKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if len(a.Asks) > 0 && !a.isFile() && m.onAskKey(a, s) {
 		return m, m.tick()
 	}
+	// So do the parallel offer and a merge's pick card.
+	if len(a.Asks) == 0 && !a.isFile() {
+		if cmd, ok := m.onOfferKey(a, s); ok {
+			return m, tea.Batch(cmd, m.tick())
+		}
+		if cmd, ok := m.onPickKey(a, s); ok {
+			return m, tea.Batch(cmd, m.tick())
+		}
+	}
 	// A focused file gets every key except the app-wide ones.
 	if a.isFile() && !appKeys[s] {
 		return m, m.editorKey(a, k)
@@ -675,13 +714,20 @@ func (m *model) onKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.note(a.Name + " has unsaved changes — ctrl+s saves, ctrl+w again closes without saving")
 			return m, m.tick()
 		}
+		if a.Split != nil && !m.armKill {
+			m.armKill = true
+			m.note("this tab has workers out — ctrl+w again to drop them (nothing is merged) and close it")
+			return m, m.tick()
+		}
 		if a.running() && !m.armKill {
 			m.armKill = true
 			m.note("this agent is running — ctrl+w again to stop it and close the tab")
 			return m, m.tick()
 		}
 		m.closeTab(m.active)
-		return m, nil
+		later := m.later
+		m.later = nil
+		return m, later
 	case "alt+right", "ctrl+right":
 		if m.layoutN > 1 {
 			m.stepPane(1)
@@ -777,6 +823,9 @@ func (m *model) onKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if text == "" && a.planReady && !a.running() {
 			text = implementPrompt // enter on its own after a plan: go ahead
 		}
+		if text == "" && a.reviewReady && !a.running() {
+			text = fmt.Sprintf(reviewPrompt, a.reviewNote) // after a merge: check it
+		}
 		if text == "" {
 			return m, nil
 		}
@@ -806,6 +855,11 @@ func (m *model) submit(a *Agent, text string) tea.Cmd {
 		a.add(Line{Kind: "you", Text: text + "  (queued)"})
 		return nil
 	}
+	// Several things at once while implementing: see whether they could
+	// run in parallel before starting (offer.go).
+	if a.Phase == phaseBuild && !a.planReady && looksMultiStep(text) && m.canOffer(a) {
+		return m.checkSplit(a, text)
+	}
 	return m.run(a, text, true)
 }
 
@@ -827,7 +881,8 @@ func (m *model) runNow(a *Agent, text string, echo bool) tea.Cmd {
 	if echo {
 		a.add(Line{Kind: "you", Text: text})
 	}
-	a.planReady = false
+	a.planReady, a.reviewReady = false, false
+	a.offer, a.offerText = nil, ""
 	if a.Phase == "" {
 		a.Phase = phasePlan
 	}
@@ -835,7 +890,9 @@ func (m *model) runNow(a *Agent, text string, echo bool) tea.Cmd {
 		a.Stage = 1 // Backlog -> Planning on the first message
 	}
 	a.follow = true
-	if err := a.start(text, m.cfg.planPrompt, m.send); err != nil {
+	// Planning turns mark parts that could run in parallel (offer.go).
+	a.offerSplits = a.turnMode() == "plan" && !a.splitting && m.canOffer(a)
+	if err := startTurn(a, text, m.cfg.planPrompt, m.send); err != nil {
 		a.Status = stError
 		a.add(Line{Kind: "err", Text: "could not start claude: " + err.Error()})
 	}
@@ -907,6 +964,10 @@ func (m *model) command(text string) bool {
 	case "/clear":
 		a.Lines = nil
 		a.dirty = true
+	case "/parallel", "/workers":
+		m.splitCmd(a, arg)
+	case "/merge":
+		m.later = m.mergeCmd(a)
 	case "/plan":
 		if arg == "clear" {
 			a.Plan = nil
@@ -1043,7 +1104,19 @@ func (m *model) closeTab(i int) {
 		t.StopNote = "interrupted"
 		t.kill()
 	}
+	if t.Split != nil {
+		m.later = m.cancelSplit(t)
+	}
+	p, w := m.workerParent(t)
 	m.tabs = append(m.tabs[:i], m.tabs[i+1:]...)
+	if w != nil && !w.Done {
+		// Its changes so far are still merged with the others'.
+		w.Done = true
+		p.add(Line{Kind: "info", Text: w.label() + " · closed"})
+		if p.Split.pending() == 0 {
+			m.later = m.mergeSplit(p)
+		}
+	}
 	if len(m.tabs) == 0 {
 		m.addTab(newAgent(filepath.Base(m.cfg.startDir), m.cfg.startDir, "", "acceptEdits"))
 	}

@@ -78,6 +78,22 @@ type Agent struct {
 	Asks   []*permAsk
 	denied []string
 
+	// Parallel workers (split.go): a worker's main tab and its number there,
+	// and on a main tab the split in progress. splitting marks the turn
+	// that divides the plan; reviewReady the merge that just finished.
+	Parent      string
+	Worker      int
+	Split       *splitRun
+	splitting   bool
+	splitWas    bool // planReady before the split turn, restored if nothing splits
+	reviewReady bool
+	reviewNote  string
+	busy        string      // git work for the split, running in the background
+	offerSplits bool        // this turn is asked to mark parts that could run in parallel (offer.go)
+	splitCheck  string      // the message a split check is deciding about
+	offer       []splitTask // the parallel split waiting on the card
+	offerText   string      // what enter runs instead ("" after a plan: implement it)
+
 	gen        int // bumps every turn so events from a killed process are ignored
 	cmd        *exec.Cmd
 	stdin      io.WriteCloser // the turn's stream-json input; closed once it ends
@@ -164,7 +180,7 @@ var efforts = []string{"low", "medium", "high", "max"}
 
 // turnMode and turnEffort are what the next turn runs with.
 func (a *Agent) turnMode() string {
-	if a.Phase != phaseBuild {
+	if a.Phase != phaseBuild || a.splitting {
 		return "plan"
 	}
 	return orDefault(a.Mode, "default")
@@ -187,11 +203,21 @@ func (a *Agent) args(planPrompt bool) []string {
 		args = append(args, "--permission-mode", m)
 	}
 	args = append(args, "--effort", a.turnEffort())
+	var extra []string
 	if planPrompt {
-		args = append(args, "--append-system-prompt", planInstruction)
+		extra = append(extra, planInstruction)
+	}
+	if a.offerSplits {
+		extra = append(extra, splitPlanInstruction)
+	}
+	if len(extra) > 0 {
+		args = append(args, "--append-system-prompt", strings.Join(extra, "\n\n"))
 	}
 	return args
 }
+
+// startTurn starts a turn; tests swap it to run without claude.
+var startTurn = (*Agent).start
 
 func (a *Agent) start(prompt string, planPrompt bool, send func(tea.Msg)) error {
 	a.turnPhase = orDefault(a.Phase, phasePlan)
@@ -474,7 +500,8 @@ func (a *Agent) toSaved() savedTab {
 	}
 	return savedTab{ID: a.ID, Color: a.Color, Name: a.Name, Cwd: a.Cwd, Model: a.Model, Mode: a.Mode, Effort: a.Effort, Phase: a.Phase, SessionID: a.SessionID,
 		Stage: a.Stage, Plan: a.Plan, Usage: a.Usage, Context: a.Context, Lines: lines,
-		SleepUntil: a.SleepUntil, SleepWhy: a.SleepWhy, SleepPrompt: a.SleepPrompt}
+		SleepUntil: a.SleepUntil, SleepWhy: a.SleepWhy, SleepPrompt: a.SleepPrompt,
+		Parent: a.Parent, Worker: a.Worker, Split: a.Split}
 }
 
 func agentFromSaved(s savedTab) *Agent {
@@ -494,5 +521,9 @@ func agentFromSaved(s savedTab) *Agent {
 	a.Phase = orDefault(s.Phase, phasePlan)
 	a.Effort = s.Effort
 	a.SleepUntil, a.SleepWhy, a.SleepPrompt = s.SleepUntil, s.SleepWhy, s.SleepPrompt
+	a.Parent, a.Worker, a.Split = s.Parent, s.Worker, s.Split
+	if a.Split != nil && a.Split.Locks == nil {
+		a.Split.Locks = map[string]string{}
+	}
 	return a
 }

@@ -275,6 +275,12 @@ func (m *model) bottomH() int {
 	if len(m.tabs) > 0 && len(m.cur().Asks) > 0 {
 		return len(m.permRows(m.cur())) + 2
 	}
+	if len(m.tabs) > 0 && len(m.cur().offer) > 0 && len(m.cur().Asks) == 0 {
+		return len(m.offerRows(m.cur())) + 2
+	}
+	if len(m.tabs) > 0 && !m.cur().isFile() && m.cur().pick() != nil {
+		return len(m.pickRows(m.cur())) + 2
+	}
 	return m.input.Height() + 2
 }
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // LIVE=1 go test -run Live -v  — drives the real claude CLI (uses a little usage).
@@ -111,5 +112,127 @@ func TestLivePermissionCard(t *testing.T) {
 		case <-deadline:
 			t.Fatal("timeout")
 		}
+	}
+}
+
+// LIVE=1 go test -run LiveParallel -v  — a two-file plan split into
+// workers in worktrees, merged back into the folder.
+func TestLiveParallel(t *testing.T) {
+	if os.Getenv("LIVE") == "" {
+		t.Skip("set LIVE=1")
+	}
+	m, a, repo, _ := splitRepo(t)
+	startTurn = (*Agent).start // a real claude this time
+	msgs := make(chan tea.Msg, 256)
+	m.send = func(x tea.Msg) { msgs <- x }
+	runBackground = func(work func() func() tea.Cmd) tea.Cmd {
+		go func() { msgs <- bgDoneMsg{work()} }()
+		return nil
+	}
+	a.Model, a.Effort, a.SessionID, a.Phase, a.Plan = "haiku", "low", "", phasePlan, nil
+	a.Mode = "acceptEdits"
+
+	pump := func(until func() bool) {
+		deadline := time.After(300 * time.Second)
+		for !until() {
+			select {
+			case x := <-msgs:
+				m.Update(x)
+				for _, w := range m.tabs {
+					if len(w.Asks) > 0 { // a worker's git diff and the like
+						m.answer(w, "once")
+					}
+				}
+				if a.pick() != nil {
+					m.show(m.tabIndex(a))
+					m.onKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
+				}
+			case <-deadline:
+				for _, w := range m.tabs {
+					for _, l := range w.Lines {
+						t.Logf("%s %-5s %q", w.Name, l.Kind, ansi.Truncate(l.Text, 200, "…"))
+					}
+				}
+				m.shutdown()
+				t.Fatal("timeout")
+			}
+		}
+	}
+	m.run(a, "Plan this, don't change anything yet: in a.txt change the line `one` to `ONE-A`, "+
+		"and in b.txt change the line `ten` to `TEN-B`. Two separate steps.", true)
+	pump(func() bool { return !a.running() && a.Status != stRunning && a.Phase == phaseBuild })
+	if !a.planReady {
+		t.Fatalf("no plan: %+v", a.Lines)
+	}
+	m.command("/parallel 2")
+	pump(func() bool { return a.reviewReady || (a.Split == nil && !a.running() && !a.splitting && a.busy == "") })
+	for _, l := range a.Lines {
+		t.Logf("%-5s %q", l.Kind, l.Text)
+	}
+	if !a.reviewReady {
+		t.Fatal("didn't split and merge")
+	}
+	if !strings.Contains(readFile(t, repo+"/a.txt"), "ONE-A") || !strings.Contains(readFile(t, repo+"/b.txt"), "TEN-B") {
+		t.Fatalf("a=%q b=%q", readFile(t, repo+"/a.txt"), readFile(t, repo+"/b.txt"))
+	}
+}
+
+// LIVE=1 go test -run LiveOffer -v  — a two-part message sent while
+// implementing is checked, offered as a split, and run in parallel.
+func TestLiveOffer(t *testing.T) {
+	if os.Getenv("LIVE") == "" {
+		t.Skip("set LIVE=1")
+	}
+	m, a, repo, _ := splitRepo(t)
+	startTurn = (*Agent).start
+	msgs := make(chan tea.Msg, 256)
+	m.send = func(x tea.Msg) { msgs <- x }
+	runBackground = func(work func() func() tea.Cmd) tea.Cmd {
+		go func() { msgs <- bgDoneMsg{work()} }()
+		return nil
+	}
+	a.Model, a.Effort, a.SessionID, a.Plan = "haiku", "low", "", nil
+	offered := false
+	pump := func(until func() bool) {
+		deadline := time.After(300 * time.Second)
+		for !until() {
+			select {
+			case x := <-msgs:
+				m.Update(x)
+				for _, w := range m.tabs {
+					if len(w.Asks) > 0 {
+						m.answer(w, "once")
+					}
+				}
+				if len(a.offer) > 0 {
+					offered = true
+					m.show(m.tabIndex(a))
+					m.onKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")})
+				}
+			case <-deadline:
+				for _, w := range m.tabs {
+					for _, l := range w.Lines {
+						t.Logf("%s %-5s %q", w.Name, l.Kind, ansi.Truncate(l.Text, 200, "…"))
+					}
+				}
+				m.shutdown()
+				t.Fatal("timeout")
+			}
+		}
+	}
+	m.submit(a, "In a.txt change the line `one` to `ONE-A`, and also add a new file docs/notes.md with a short note "+
+		"saying the project counts from one to ten. These are separate jobs.")
+	pump(func() bool { return a.reviewReady || (!offered && !a.splitting && !a.running() && a.busy == "") })
+	for _, l := range a.Lines {
+		t.Logf("%-5s %q", l.Kind, ansi.Truncate(l.Text, 300, "…"))
+	}
+	if !offered || !a.reviewReady {
+		t.Fatalf("offered=%v reviewReady=%v", offered, a.reviewReady)
+	}
+	if !strings.Contains(readFile(t, repo+"/a.txt"), "ONE-A") {
+		t.Fatal("a.txt not merged")
+	}
+	if _, err := os.Stat(repo + "/docs/notes.md"); err != nil {
+		t.Fatal("notes.md not merged")
 	}
 }

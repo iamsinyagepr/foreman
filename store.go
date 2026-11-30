@@ -116,6 +116,11 @@ type savedTab struct {
 	SleepUntil  time.Time `json:"sleep_until,omitzero"`
 	SleepWhy    string    `json:"sleep_why,omitempty"`
 	SleepPrompt string    `json:"sleep_prompt,omitempty"`
+
+	// Parallel workers (split.go).
+	Parent string    `json:"parent,omitempty"`
+	Worker int       `json:"worker,omitempty"`
+	Split  *splitRun `json:"split,omitempty"`
 }
 
 type savedState struct {
@@ -125,6 +130,8 @@ type savedState struct {
 	Layout int                   `json:"layout,omitempty"` // number of panes
 	Theme  string                `json:"theme,omitempty"`  // the code editor's syntax theme
 	Panes  []string              `json:"panes,omitempty"`  // tab id per pane, "" = empty
+
+	NoAutoSplit bool `json:"no_auto_split,omitempty"` // /parallel off: don't offer splits
 }
 
 const maxSavedLines = 600

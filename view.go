@@ -120,7 +120,9 @@ func (m *model) View() string {
 
 	head := colored(a.color()).Bold(true).Render(fmt.Sprintf("%s message %d %s", gYou, m.active+1, a.Name)) + "  "
 	title := head + modelChip(a) + " " + phaseChips(a)
-	if !a.isFile() && len(a.Asks) == 0 {
+	offering := !a.isFile() && len(a.Asks) == 0 && len(a.offer) > 0
+	picking := !a.isFile() && len(a.Asks) == 0 && !offering && a.pick() != nil
+	if !a.isFile() && len(a.Asks) == 0 && !picking && !offering {
 		// The card's top border is "┌─ " then the title.
 		m.chipZones(a, 2+m.areaH(), 3+lipgloss.Width(head), m.w-3)
 	}
@@ -133,6 +135,12 @@ func (m *model) View() string {
 		input = m.fileInputCard(a)
 	} else if len(a.Asks) > 0 {
 		input = m.permCard(a)
+	} else if offering {
+		input = m.offerCard(a)
+		m.offerZones(a, 2+m.areaH())
+	} else if picking {
+		input = m.pickCard(a)
+		m.pickZones(a, 2+m.areaH())
 	}
 	return strings.Join([]string{m.headerView(), m.tabBar(), area, input, m.statusLine()}, "\n")
 }
@@ -247,7 +255,7 @@ func (m *model) tabIcon(t *Agent) string {
 		return "*"
 	case t.isFile():
 		return "≡"
-	case len(t.Asks) > 0:
+	case len(t.Asks) > 0 || t.pick() != nil || len(t.offer) > 0:
 		return gAsk
 	case t.running():
 		return spinner[m.spin%len(spinner)]
@@ -341,8 +349,16 @@ func (m *model) statusLine() string {
 	switch {
 	case a.isFile():
 		hints = append(hints, keyHint("ctrl+s", "save"), keyHint("alt+f", "format"))
+	case len(a.offer) > 0:
+		hints = append(hints, keyHint("p", "parallel workers"), keyHint("enter", "all here"), keyHint("esc", "not now"))
+	case a.pick() != nil:
+		hints = append(hints, keyHint("1 2", "keep one version"), keyHint("b", "both"))
 	case a.running():
 		hints = append(hints, keyHint("esc", "stop"), keyHint("enter", "queue a message"))
+	case a.planReady && a.Parent == "":
+		hints = append(hints, keyHint("enter", "implement"), keyHint("/parallel", "run steps side by side"))
+	case a.reviewReady:
+		hints = append(hints, keyHint("enter", "check the merged change"))
 	case a.sleeping():
 		hints = append(hints, keyHint("esc", "cancel sleep"), keyHint("/wake", "continue now"), keyHint("enter", "queue a message"))
 	default:
@@ -498,6 +514,9 @@ func (m *model) sidebarView() string {
 	if n := len(a.Queue); n > 0 {
 		agent = append(agent, sWarn.Render(fmt.Sprintf("%d message(s) queued", n)))
 	}
+	if p, w := m.workerParent(a); p != nil {
+		agent = append(agent, sLabel.Render("worker ")+sText.Render(fmt.Sprintf("%d of %d for %s", w.N, len(p.Split.Workers), p.Name)))
+	}
 	agent = append(agent, sLabel.Render("model  ")+sText.Render(modelName(a.Model)),
 		sLabel.Render("perms  ")+colored(modeColor(a.Mode)).Bold(true).Render(orDefault(a.Mode, "default")))
 	agentCard := card(ac.Bold(true).Render(fmt.Sprintf("%s %d %s", gActive, m.active+1, a.Name)), sDim.Render("ctrl+s stage"), strings.Join(agent, "\n"), sidebarW, 0, a.color())
@@ -519,8 +538,13 @@ func (m *model) sidebarView() string {
 	limCard := card(sStrong.Render("Limits"), sDim.Render("ctrl+u"), strings.Join(lim, "\n"), sidebarW, 0, cSteel)
 
 	used := lipgloss.Height(agentCard) + lipgloss.Height(limCard)
-	planH := m.areaH() - used
 	parts := []string{agentCard, limCard}
+	if a.Split != nil {
+		wc := m.workersCard(a, inner)
+		used += lipgloss.Height(wc)
+		parts = append(parts, wc)
+	}
+	planH := m.areaH() - used
 	if planH >= 4 {
 		var plan []string
 		title := sStrong.Render("Plan")
@@ -729,6 +753,9 @@ func helpView(w, h int) string {
 		{"ctrl+l", "next pane (also in a file)"},
 		{"shift+tab", "cycle permission mode"},
 		{"y a n", "permission card: once, always, deny"},
+		{"1 2 b e", "pick card: one version, both, both to edit"},
+		{"/parallel [n]", "run the plan's steps in parallel workers"},
+		{"/merge", "merge the workers now"},
 		{"ctrl+s", "advance the stage"},
 		{"ctrl+o", "board of every agent"},
 		{"ctrl+u", "usage and limits"},

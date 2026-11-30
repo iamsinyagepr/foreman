@@ -95,6 +95,56 @@ e.g. `plan · medium effort` while planning, then `acceptEdits · medium effort`
 always ends with the model, mode and effort, each with its key (`alt+m`, `shift+tab`, `alt+e`),
 its command and what it is set to now.
 
+## Parallel workers
+
+When a task has parts that don't touch the same code, such as the header, the footer and the nav,
+Foreman can run them **at the same time** instead of one after another. In a git repo it offers to
+on a **parallel card** that lists the parts. `p` runs them in parallel workers, `enter` does it all
+in this tab, and `esc` means not now. The card comes up in two cases:
+
+- **After planning.** Each planning turn is also asked to mark the parts of its plan that could run
+  side by side. When it marks them, the card appears as soon as the plan is ready, at no extra cost.
+- **While implementing.** When you send a message that looks like several things at once (a list,
+  or "update X, and add Y"), a short read-only turn first decides whether the parts really are
+  independent. If they aren't, your message runs as usual. If they are, you get the card.
+
+`/parallel` splits on demand, whatever the card would have said. `/parallel off` stops the cards,
+and `/parallel on` brings them back.
+
+How a split runs:
+
+1. **Split.** One read-only turn asks the agent to group the plan into up to 4 tasks (`/parallel 6`
+   for more, up to 8). Steps that touch the same code or depend on each other stay together. Each
+   task gets a title, the files it will change, and a prompt that stands on its own.
+2. **Workers.** Each task gets its own **worker tab** in its own **git worktree**, a private copy
+   of the folder that includes your uncommitted and untracked files. One worker's half-finished
+   edit never breaks another worker's build, and your own folder and git index are left alone. The
+   panes switch to show the main tab beside its workers. Workers use the main tab's model,
+   permissions and effort, and go straight to implementing.
+3. **Reports.** Each worker reports back to the main tab when it finishes, with its summary or
+   "failed". The sidebar's Workers card shows each worker's state and the files locked so far. If
+   a second worker edits a file another worker already holds, the main tab says so straight away.
+4. **Merge and lock.** Once every worker is done, their changes are merged into your folder, one
+   worker at a time, with `git merge-file`. Each is compared against the snapshot the workers
+   started from, so edits you made in the meantime are kept.
+   - Different files, or different parts of one file, combine on their own.
+   - A **section two workers both changed** is locked, and nothing is written until you choose.
+     The main tab shows a **pick card** with both versions:
+     - `1` keeps the first worker's version.
+     - `2` keeps the second worker's version.
+     - `b` keeps both.
+     - `e` keeps both with conflict markers and opens the file so you can edit it.
+   - The version you pick owns that section. A third worker that changed it too gets another card
+     against what you kept, so the section is never silently overwritten.
+5. **Check.** The worktrees are deleted. Worker tabs stay open so you can read their transcripts.
+   Press enter on its own in the main tab to have it check that the combined change builds and fits
+   together.
+
+`/merge` merges right away and stops any worker still going. `/parallel cancel` (or closing the
+main tab) drops the workers and their copies without merging anything. Worktrees live in the data
+folder under `worktrees/`. Git work runs in the background, so the screen never freezes while
+copies are made or merged.
+
 ## What it tracks
 
 | | Where it comes from |
@@ -191,6 +241,7 @@ Chosen to work in the plain Windows console, which drops Ctrl/Alt + arrow keys.
 |---|---|
 | `enter` / `ctrl+j` | send / newline |
 | `y` / `a` / `n` | on a permission card: allow once / always allow / deny |
+| `1` / `2` / `b` / `e` | on a pick card: keep one worker's version / both / both with markers to edit |
 | `esc` | stop the focused agent's turn |
 | `ctrl+n` / `ctrl+w` | new agent / close tab |
 | `ctrl+g` (F4) | number of panes, 1–4 |
@@ -213,7 +264,7 @@ Chosen to work in the plain Windows console, which drops Ctrl/Alt + arrow keys.
 
 Commands typed into the input: `/name`, `/cd <dir>` (new session), `/model [id]`,
 `/mode <default|acceptEdits|plan|bypassPermissions>`, `/effort [low|medium|high|max]`, `/split <1-4>`, `/stage <name|n>`, `/new`,
-`/clear`, `/plan clear`, `/wake`, `/usage`, `/board`, `/quit`. Any other `/…` is passed to Claude.
+`/parallel [n|cancel]`, `/merge`, `/clear`, `/plan clear`, `/wake`, `/usage`, `/board`, `/quit`. Any other `/…` is passed to Claude.
 
 Set `FOREMAN_DEBUG=1` to log every key the app receives to `debug.log` in the data folder.
 
@@ -246,5 +297,6 @@ The .exe isn't code-signed, so Windows SmartScreen warns the first time it runs.
 
 ```sh
 go test ./...                       # parsing, money, and rendering from recorded events
-LIVE=1 go test -run Live -v         # drives the real CLI on haiku: resume, ledger, interrupt
+LIVE=1 go test -run Live -v         # drives the real CLI on haiku: resume, ledger, interrupt,
+                                    # a permission card, and a plan split into parallel workers
 ```

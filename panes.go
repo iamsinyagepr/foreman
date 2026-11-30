@@ -289,6 +289,14 @@ func (m *model) paneCard(j int, r rect) string {
 	switch {
 	case len(a.Asks) > 0:
 		foot = sWarn.Bold(true).Render(gAsk+" waiting for permission") + sDim.Render("  "+ansi.Truncate(a.Asks[0].Tool, max(5, r.w/2), "…"))
+	case len(a.offer) > 0:
+		foot = sWarn.Bold(true).Render(fmt.Sprintf("⇉ %d parts could run in parallel", len(a.offer)))
+	case a.pick() != nil:
+		foot = sWarn.Bold(true).Render(fmt.Sprintf("%s %d section(s) to pick", gAsk, countPicks(a.Split.merge)))
+	case a.busy != "":
+		foot = sWarn.Render(spinner[m.spin%len(spinner)] + " " + a.busy)
+	case a.Split != nil && !a.running():
+		foot = sWarn.Render(spinner[m.spin%len(spinner)] + fmt.Sprintf(" waiting for %d of %d workers", a.Split.pending(), len(a.Split.Workers)))
 	case a.running():
 		el := ""
 		if !a.TurnStart.IsZero() {
