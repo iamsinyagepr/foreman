@@ -107,6 +107,11 @@ type savedTab struct {
 	Phase     string     `json:"phase,omitempty"` // "plan" or "build"
 	SessionID string     `json:"session_id,omitempty"`
 	Stage     int        `json:"stage"`
+
+	// A tab made by a prompt from another program (inbox.go).
+	MCPConfig        string `json:"mcp_config,omitempty"`
+	Settings         string `json:"settings,omitempty"`
+	SystemPromptFile string `json:"system_prompt_file,omitempty"`
 	Plan      []PlanItem `json:"plan,omitempty"`
 	Usage     Usage      `json:"usage"`
 	Context   int64      `json:"context,omitempty"`

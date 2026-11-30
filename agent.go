@@ -94,6 +94,12 @@ type Agent struct {
 	offer       []splitTask // the parallel split waiting on the card
 	offerText   string      // what enter runs instead ("" after a plan: implement it)
 
+	// Set by a prompt from another program (inbox.go: Upskale Studio): the
+	// MCP config, settings file and appended instructions each turn passes.
+	MCPConfig        string
+	Settings         string
+	SystemPromptFile string
+
 	gen        int // bumps every turn so events from a killed process are ignored
 	cmd        *exec.Cmd
 	stdin      io.WriteCloser // the turn's stream-json input; closed once it ends
@@ -203,7 +209,20 @@ func (a *Agent) args(planPrompt bool) []string {
 		args = append(args, "--permission-mode", m)
 	}
 	args = append(args, "--effort", a.turnEffort())
+	if a.MCPConfig != "" {
+		args = append(args, "--mcp-config", a.MCPConfig)
+	}
+	if a.Settings != "" {
+		args = append(args, "--settings", a.Settings)
+	}
 	var extra []string
+	// The requester's instructions first, read each turn so a rewritten file
+	// (Studio rewrites its CLAUDE.md before each prompt) is the one used.
+	if a.SystemPromptFile != "" {
+		if b, err := os.ReadFile(a.SystemPromptFile); err == nil && len(b) > 0 {
+			extra = append(extra, string(b))
+		}
+	}
 	if planPrompt {
 		extra = append(extra, planInstruction)
 	}
@@ -499,6 +518,7 @@ func (a *Agent) toSaved() savedTab {
 		return savedTab{ID: a.ID, Color: a.Color, Name: a.Name, Cwd: a.Cwd, Kind: "file", Path: a.Edit.Path}
 	}
 	return savedTab{ID: a.ID, Color: a.Color, Name: a.Name, Cwd: a.Cwd, Model: a.Model, Mode: a.Mode, Effort: a.Effort, Phase: a.Phase, SessionID: a.SessionID,
+		MCPConfig: a.MCPConfig, Settings: a.Settings, SystemPromptFile: a.SystemPromptFile,
 		Stage: a.Stage, Plan: a.Plan, Usage: a.Usage, Context: a.Context, Lines: lines,
 		SleepUntil: a.SleepUntil, SleepWhy: a.SleepWhy, SleepPrompt: a.SleepPrompt,
 		Parent: a.Parent, Worker: a.Worker, Split: a.Split}
@@ -520,6 +540,7 @@ func agentFromSaved(s savedTab) *Agent {
 	a.SessionID, a.Stage, a.Plan, a.Usage, a.Context, a.Lines = s.SessionID, s.Stage, s.Plan, s.Usage, s.Context, s.Lines
 	a.Phase = orDefault(s.Phase, phasePlan)
 	a.Effort = s.Effort
+	a.MCPConfig, a.Settings, a.SystemPromptFile = s.MCPConfig, s.Settings, s.SystemPromptFile
 	a.SleepUntil, a.SleepWhy, a.SleepPrompt = s.SleepUntil, s.SleepWhy, s.SleepPrompt
 	a.Parent, a.Worker, a.Split = s.Parent, s.Worker, s.Split
 	if a.Split != nil && a.Split.Locks == nil {

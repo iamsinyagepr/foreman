@@ -234,6 +234,26 @@ From a Duet project, `duet code [file]` opens all of this in a new window at the
 (`--here` runs in the current terminal), and `duet dev`'s "Open in a terminal" does the same.
 `-project` (which `duet code` passes) keeps each project's tabs in their own profile.
 
+## Prompts from other programs
+
+Another program can hand a running foreman a file or a prompt by writing
+`inbox-<profile>.json` in foreman's data folder (`%FOREMAN_HOME%`, else `~/.foreman`). It is read
+within a second, deleted, and the window comes to the front. `{"open": "<file>", "line": 12}`
+opens a file. A prompt goes to the agent tab already working in `dir`, or to a new tab there:
+
+```json
+{ "prompt": "make this bold", "dir": "<folder>", "name": "Storefront",
+  "mcpConfig": "<folder>/.claude/studio-mcp.json", "settings": "<folder>/.claude/settings.json",
+  "systemPromptFile": "<file>", "build": true }
+```
+
+`mcpConfig`, `settings` (passed explicitly, since a folder's own settings aren't read until it is
+trusted) and `systemPromptFile` (appended to the system prompt, read again every turn) stay on that
+tab for its later turns. `build` skips the plan step, for a small edit that is already pointed at
+one place. Upskale Studio's "Prompt at…" menu item uses this: each Studio project has its own
+profile (`studio-<project id>`), and if no foreman takes the request within a couple of seconds,
+Studio starts one on that profile, which reads the request as it starts.
+
 ## Model and permissions
 
 - **ctrl+e** opens a model picker for the focused agent (opus, sonnet, haiku, or a pinned id;

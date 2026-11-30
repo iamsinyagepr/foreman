@@ -30,7 +30,7 @@ import (
 // appVersion is this build's version; scripts/release.ps1 checks that it
 // matches the tag being released. (A var so a test build can pose as an
 // older one: -ldflags "-X main.appVersion=0.1.0".)
-var appVersion = "0.3.1"
+var appVersion = "0.3.2"
 
 const (
 	releaseRepo    = "iamsinyagepr/foreman"

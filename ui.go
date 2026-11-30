@@ -384,11 +384,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case inboxMsg:
+		var sent tea.Cmd
 		if r, ok := readInbox(); ok {
-			m.handleInbox(r)
+			sent = m.handleInbox(r)
 		}
 		m.resize(m.w, m.h) // the Windows console doesn't report every resize
-		return m, tea.Batch(inboxTick(), m.wakeDue())
+		return m, tea.Batch(inboxTick(), m.wakeDue(), sent)
 
 	case agentDoneMsg:
 		a := msg.agent
