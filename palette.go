@@ -62,7 +62,7 @@ func (m *model) shortcuts() []shortcut {
 			[2]string{"ctrl+e", "pick the model"},
 			[2]string{"alt+m", "next model (default, opus, sonnet, haiku)"},
 			[2]string{"shift+tab", "cycle permissions"},
-			[2]string{"y a n", "permission card: allow once, always allow, deny"},
+			[2]string{"y a n · 1-9 o", "permission card: once, always, deny · question card: pick, or o to type"},
 			[2]string{"1 2 b e", "pick card: keep one worker's version, both, or both with markers"},
 			[2]string{"p", "parallel card: run the parts in parallel workers (enter: all in this tab)"},
 			[2]string{"alt+e", "next effort (low, medium, high, max)"},

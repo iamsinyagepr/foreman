@@ -856,11 +856,62 @@
 
     <div class="vtabs">
       <div class="vt-list reveal" role="tablist" aria-orientation="vertical" aria-label="Releases">
-        <button type="button" class="vt" role="tab" id="vt-03" aria-controls="vp-03" aria-selected="true" style="--c:var(--teal)"><b>v0.3</b><small>Parallel workers</small></button>
+        <button type="button" class="vt" role="tab" id="vt-031" aria-controls="vp-031" aria-selected="true" style="--c:var(--violet)"><b>v0.3.1</b><small>Questions and MCP input</small></button>
+        <button type="button" class="vt" role="tab" id="vt-03" aria-controls="vp-03" aria-selected="false" tabindex="-1" style="--c:var(--teal)"><b>v0.3</b><small>Parallel workers</small></button>
         <button type="button" class="vt" role="tab" id="vt-02" aria-controls="vp-02" aria-selected="false" tabindex="-1" style="--c:var(--amber)"><b>v0.2</b><small>Permission cards, select and copy, any folder</small></button>
       </div>
       <div class="vt-panes">
-        <div class="vp" id="vp-03" role="tabpanel" aria-labelledby="vt-03" tabindex="0">
+        <div class="vp" id="vp-031" role="tabpanel" aria-labelledby="vt-031" tabindex="0">
+    <div class="nf" style="--c:var(--violet)">
+      <div class="reveal">
+        <div class="num">01 · QUESTIONS</div>
+        <h3>When the agent needs a decision, it asks you</h3>
+        <p>Claude sometimes stops to ask a multiple-choice question, often while planning: which database, which pages, which approach. Foreman used to turn those away. Now the message box becomes a question card.</p>
+        <p>Press a number or click an option. Some questions let you tick several, then <kbd>enter</kbd>. <kbd>o</kbd> lets you type your own answer, and <kbd>esc</kbd> skips the question so the agent goes with its best guess.</p>
+      </div>
+      <div class="term reveal" role="img" aria-label="Foreman's question card: the agent asks which database to use, with Postgres and SQLite as options, or type your own answer.">
+        <div class="bar"><img src="icon.png" alt="">foreman<span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div>
+        <div class="scr">
+          <div class="you">add saved carts so customers can come back to them</div>
+          <div class="note">planning · reading src/cart and the API routes</div>
+          <div class="pcard par">
+            <span class="ttl">Question · 1 storefront</span>
+            <div><span class="q">? Storage</span></div>
+            <div class="who" style="color:var(--t-text)">Where should saved carts live?</div>
+            <div class="who">› <b>1</b>Postgres <span style="color:var(--t-dim)">· kept with the orders</span></div>
+            <div class="who">&nbsp; <b>2</b>Browser storage <span style="color:var(--t-dim)">· no backend change</span></div>
+            <div class="who">&nbsp; <b>o</b>type your own answer</div>
+            <div class="keys"><span class="y"><b>1-2</b>answer</span><span><b>enter</b>choose</span><span><b>o</b>own answer</span><span><b>esc</b>skip</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nf" style="--c:var(--blue)">
+      <div class="reveal">
+        <div class="num">02 · MCP INPUT</div>
+        <h3>MCP tools can ask for what they need</h3>
+        <p>When a tool from an MCP server needs something from you partway through a turn, like a repository to file an issue in or a sign-in, it shows on the same card, one field at a time.</p>
+        <p>You pick choices and yes/no fields the same way, and type text and numbers straight into the message box. Numbers are checked before they're sent, and optional fields can be left blank. If the server needs you on a web page, the card offers to open it in your browser. <kbd>esc</kbd> declines.</p>
+      </div>
+      <div class="term reveal" role="img" aria-label="Foreman's MCP input card: the GitHub MCP server asks which repository a new issue should go in.">
+        <div class="bar"><img src="icon.png" alt="">foreman<span class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span></div>
+        <div class="scr">
+          <div class="you">file an issue for the broken footer links</div>
+          <div class="note">github · create_issue</div>
+          <div class="pcard par">
+            <span class="ttl">MCP · github · 1 storefront</span>
+            <div><span class="q">? Repository</span> <span style="color:var(--t-dim)">· required</span></div>
+            <div class="who" style="color:var(--t-text)">Where should the issue go?</div>
+            <div class="who">› <b>1</b>storefront-web</div>
+            <div class="who">&nbsp; <b>2</b>storefront-api</div>
+            <div class="keys"><span class="y"><b>1-2</b>answer</span><span><b>enter</b>choose</span><span><b>esc</b>decline</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+        </div>
+        <div class="vp" id="vp-03" role="tabpanel" aria-labelledby="vt-03" tabindex="0" hidden>
     <div class="nf" style="--c:var(--teal)">
       <div class="reveal">
         <div class="num">01 · PARALLEL CARD</div>

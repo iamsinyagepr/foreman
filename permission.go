@@ -30,6 +30,7 @@ type permAsk struct {
 	Input       json.RawMessage
 	Suggestions []json.RawMessage // permission_suggestions, sent back for "always"
 	BlockedPath string
+	Q           *questionState // AskUserQuestion: a question card instead
 }
 
 type ctrlRequest struct {
@@ -41,6 +42,14 @@ type ctrlRequest struct {
 	Suggestions []json.RawMessage `json:"permission_suggestions"`
 	BlockedPath string            `json:"blocked_path"`
 	RequestID   string            `json:"request_id"` // control_cancel_request names the request here
+
+	// elicitation: an MCP server asking the user for input (elicit.go)
+	MCPServer string          `json:"mcp_server_name"`
+	Message   string          `json:"message"`
+	Mode      string          `json:"mode"`
+	URL       string          `json:"url"`
+	Schema    json.RawMessage `json:"requested_schema"`
+	Order     []string        `json:"property_order"`
 }
 
 // autoAnswers are tools foreman answers itself instead of asking.
@@ -48,8 +57,6 @@ var autoAnswers = map[string]string{
 	// Leaving plan mode just means the plan is written: foreman switches the
 	// tab to implementing it once the turn ends.
 	"ExitPlanMode": "The plan is shown to the user in foreman. Stop here: they approve it, or ask for changes, with their next message.",
-	// There is no question UI; a plain question gets a plain reply.
-	"AskUserQuestion": "AskUserQuestion isn't available here. Ask the question in plain text and end your turn; the user replies with their next message.",
 }
 
 // onControl handles a control_request (or a cancel) from the running turn.
@@ -62,6 +69,25 @@ func (m *model) onControl(a *Agent, ev rawEvent) {
 		return
 	}
 	r := ev.Request
+	if r.Subtype == "elicitation" {
+		s := parseElicitation(r)
+		if s == nil {
+			a.respond(ev.RequestID, map[string]any{"action": "decline"})
+			a.add(Line{Kind: "err", Text: "declined an input request from " + orDefault(r.MCPServer, "an MCP server") + " that foreman can't show"})
+			return
+		}
+		a.Asks = append(a.Asks, &permAsk{ReqID: ev.RequestID, Tool: "MCP " + s.Elicit.Server, Q: s})
+		a.Activity = "waiting for your input: " + s.Elicit.Server
+		a.dirty = true
+		if m.cur() == a {
+			m.showQuestion(a)
+		}
+		if !m.visible(a) || m.cur() != a {
+			a.Unread = true
+			m.note(fmt.Sprintf("%s %s: %s needs your input · alt+%d", gAsk, a.Name, s.Elicit.Server, m.tabIndex(a)+1))
+		}
+		return
+	}
 	if r.Subtype != "can_use_tool" {
 		// Nothing else is expected from the CLI; an error keeps it from waiting.
 		a.writeJSON(map[string]any{"type": "control_response", "response": map[string]any{
@@ -72,19 +98,46 @@ func (m *model) onControl(a *Agent, ev rawEvent) {
 		a.respond(ev.RequestID, map[string]any{"behavior": "deny", "message": msg})
 		return
 	}
-	a.Asks = append(a.Asks, &permAsk{ReqID: ev.RequestID, Tool: orDefault(r.DisplayName, r.ToolName), Desc: r.Description,
-		Input: r.Input, Suggestions: r.Suggestions, BlockedPath: r.BlockedPath})
+	ask := &permAsk{ReqID: ev.RequestID, Tool: orDefault(r.DisplayName, r.ToolName), Desc: r.Description,
+		Input: r.Input, Suggestions: r.Suggestions, BlockedPath: r.BlockedPath}
+	what := "needs permission for " + r.ToolName
 	a.Activity = "waiting for permission: " + r.ToolName
+	if r.ToolName == "AskUserQuestion" {
+		if ask.Q = parseQuestions(r.Input); ask.Q == nil {
+			a.respond(ev.RequestID, map[string]any{"behavior": "deny", "message": "The question had no questions in it. Ask in plain text instead."})
+			return
+		}
+		what, a.Activity = "has a question", "waiting for your answer"
+	}
+	a.Asks = append(a.Asks, ask)
 	a.dirty = true
 	if !m.visible(a) || m.cur() != a {
 		a.Unread = true
-		m.note(fmt.Sprintf("%s %s needs permission for %s · alt+%d", gAsk, a.Name, r.ToolName, m.tabIndex(a)+1))
+		m.note(fmt.Sprintf("%s %s %s · alt+%d", gAsk, a.Name, what, m.tabIndex(a)+1))
 	}
 }
 
 // answer replies to the oldest waiting request: "once", "always" or "deny".
 func (m *model) answer(a *Agent, how string) {
 	if len(a.Asks) == 0 {
+		return
+	}
+	if s := a.question(); s != nil {
+		if how == "deny" {
+			m.skipQuestions(a)
+			return
+		}
+		for a.question() == s {
+			q := s.q()
+			if q.typed() || q.Options[0].open != "" {
+				m.skipQuestions(a)
+				break
+			}
+			m.chooseOption(a, 0) // the first option is the agent's recommendation
+			if q.MultiSelect {
+				m.confirmMulti(a)
+			}
+		}
 		return
 	}
 	q := a.Asks[0]
@@ -272,6 +325,9 @@ func (m *model) permRows(a *Agent) []string {
 // bottomH is the height of what sits under the panes: the message box, or a
 // permission card while the focused tab is waiting on one.
 func (m *model) bottomH() int {
+	if len(m.tabs) > 0 && m.cur().question() != nil {
+		return m.questionH(m.cur())
+	}
 	if len(m.tabs) > 0 && len(m.cur().Asks) > 0 {
 		return len(m.permRows(m.cur())) + 2
 	}
@@ -287,6 +343,9 @@ func (m *model) bottomH() int {
 // onAskKey handles a key while a permission card is showing. It reports
 // whether the key was used.
 func (m *model) onAskKey(a *Agent, s string) bool {
+	if a.question() != nil {
+		return m.onQuestionKey(a, s)
+	}
 	switch s {
 	case "y", "Y", "enter":
 		m.answer(a, "once")

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -234,5 +235,110 @@ func TestLiveOffer(t *testing.T) {
 	}
 	if _, err := os.Stat(repo + "/docs/notes.md"); err != nil {
 		t.Fatal("notes.md not merged")
+	}
+}
+
+// LIVE=1 go test -run LiveQuestion -v  — AskUserQuestion shows a question
+// card, and the option picked reaches the agent.
+func TestLiveQuestion(t *testing.T) {
+	if os.Getenv("LIVE") == "" {
+		t.Skip("set LIVE=1")
+	}
+	os.Setenv("FOREMAN_HOME", t.TempDir())
+	msgs := make(chan tea.Msg, 256)
+	m := newModel(config{startDir: t.TempDir(), fresh: true})
+	m.send = func(x tea.Msg) { msgs <- x }
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	a := m.cur()
+	a.Model, a.Phase, a.Effort = "haiku", phaseBuild, "low"
+
+	m.run(a, "Use the AskUserQuestion tool to ask me which colour I prefer, with exactly two options: Red and Blue. Then reply with only the colour I picked, in capitals.", true)
+	asked := false
+	deadline := time.After(120 * time.Second)
+	for {
+		select {
+		case x := <-msgs:
+			m.Update(x)
+			if a.question() != nil {
+				asked = true
+				screen := ansi.Strip(m.View())
+				i := strings.Index(screen, "Blue")
+				if i < 0 {
+					t.Fatalf("no Blue option:\n%s", screen)
+				}
+				for n, o := range a.question().q().Options {
+					if strings.Contains(o.Label, "Blue") {
+						m.onKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune('1' + n)}})
+					}
+				}
+			}
+			if _, ok := x.(agentDoneMsg); ok {
+				var last string
+				for _, l := range a.Lines {
+					if l.Kind == "ai" {
+						last = l.Text
+					}
+				}
+				if !asked || !strings.Contains(last, "BLUE") {
+					for _, l := range a.Lines {
+						t.Logf("%-5s %q", l.Kind, l.Text)
+					}
+					t.Fatalf("asked=%v last=%q", asked, last)
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("timeout")
+		}
+	}
+}
+
+// LIVE=1 FAKE_MCP=<path to a stdio MCP server whose pick_colour tool asks
+// for a colour> go test -run LiveElicitation -v  — an MCP server's input
+// request shows on the card, and the answer reaches the server.
+func TestLiveElicitation(t *testing.T) {
+	server := os.Getenv("FAKE_MCP")
+	if os.Getenv("LIVE") == "" || server == "" {
+		t.Skip("set LIVE=1 and FAKE_MCP")
+	}
+	os.Setenv("FOREMAN_HOME", t.TempDir())
+	dir := t.TempDir()
+	os.MkdirAll(dir+"/.claude", 0o755)
+	cfg, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"fake": map[string]any{"command": server}}})
+	os.WriteFile(dir+"/.mcp.json", cfg, 0o644)
+	os.WriteFile(dir+"/.claude/settings.local.json", []byte(`{"enableAllProjectMcpServers": true, "permissions": {"allow": ["mcp__fake__pick_colour"]}}`), 0o644)
+	msgs := make(chan tea.Msg, 256)
+	m := newModel(config{startDir: dir, fresh: true})
+	m.send = func(x tea.Msg) { msgs <- x }
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	a := m.cur()
+	a.Model, a.Phase, a.Effort = "haiku", phaseBuild, "low"
+
+	m.run(a, "Call the pick_colour tool from the fake MCP server, then reply with only what it returned.", true)
+	asked := false
+	deadline := time.After(150 * time.Second)
+	for {
+		select {
+		case x := <-msgs:
+			m.Update(x)
+			if s := a.question(); s != nil && s.Elicit != nil {
+				asked = true
+				m.onKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("2")}) // blue
+			} else if len(a.Asks) > 0 {
+				m.onKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
+			}
+			if _, ok := x.(agentDoneMsg); ok {
+				var all []string
+				for _, l := range a.Lines {
+					all = append(all, l.Kind+" "+l.Text)
+				}
+				if !asked || !strings.Contains(strings.Join(all, "\n"), "picked blue") {
+					t.Fatalf("asked=%v\n%s", asked, strings.Join(all, "\n"))
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("timeout")
+		}
 	}
 }

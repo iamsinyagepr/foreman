@@ -133,6 +133,9 @@ func (m *model) View() string {
 	input := card(title, foot, m.input.View(), m.w, m.input.Height()+2, a.color())
 	if a.isFile() {
 		input = m.fileInputCard(a)
+	} else if a.question() != nil {
+		input = m.questionCard(a)
+		m.questionZones(a, 2+m.areaH())
 	} else if len(a.Asks) > 0 {
 		input = m.permCard(a)
 	} else if offering {

@@ -77,6 +77,18 @@ the turn ends, the process exits. Because of that:
   `n` deny and let the agent carry on · `esc` deny and stop the turn.
   A tab waiting on you shows `?` in the tab bar, and a note names it if it isn't on screen.
   New tabs default to `acceptEdits`.
+- **Agents can ask you questions.** When Claude asks a multiple-choice question (its
+  AskUserQuestion tool, often while planning), the message box becomes a **question card**:
+  `1`–`9` or a click picks an option (ticks it, for a pick-any question, then `enter`),
+  `↑`/`↓` and `enter` work too, `o` types your own answer, and `esc` skips the question so the
+  agent carries on with its best guess. Several questions come one after another, and the
+  answers go back together.
+- **MCP servers can ask you for input too.** When an MCP tool needs something from you mid-turn
+  (an MCP "elicitation"), the same card shows it as **MCP · server**, one field at a time: choices
+  and yes/no are picked like options, text and numbers are typed straight into the message box
+  (numbers are checked), optional fields can be left blank, and `esc` declines. A server that
+  wants you to finish something on a web page (signing in, say) gets "open it in the browser"
+  and "I've finished there".
 - **Closed tabs can still be resumed** in plain Claude Code with `claude --resume <id>`.
 
 ## Plan first, then implement
@@ -241,6 +253,7 @@ Chosen to work in the plain Windows console, which drops Ctrl/Alt + arrow keys.
 |---|---|
 | `enter` / `ctrl+j` | send / newline |
 | `y` / `a` / `n` | on a permission card: allow once / always allow / deny |
+| `1`–`9` / `o` / `esc` | on a question card: pick an option / type your own answer / skip |
 | `1` / `2` / `b` / `e` | on a pick card: keep one worker's version / both / both with markers to edit |
 | `esc` | stop the focused agent's turn |
 | `ctrl+n` / `ctrl+w` | new agent / close tab |
@@ -298,5 +311,6 @@ The .exe isn't code-signed, so Windows SmartScreen warns the first time it runs.
 ```sh
 go test ./...                       # parsing, money, and rendering from recorded events
 LIVE=1 go test -run Live -v         # drives the real CLI on haiku: resume, ledger, interrupt,
-                                    # a permission card, and a plan split into parallel workers
+                                    # a permission card, a question card, an MCP input request (with
+                                    # FAKE_MCP set), and a plan split into parallel workers
 ```
